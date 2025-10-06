@@ -151,6 +151,55 @@ export interface SymbolInfo {
 }
 
 /**
+ * MEXC API kline (candlestick) interval
+ */
+export type KlineInterval =
+  | '1m'
+  | '5m'
+  | '15m'
+  | '30m'
+  | '60m'
+  | '4h'
+  | '1d'
+  | '1M';
+
+/**
+ * MEXC API kline response
+ * [openTime, open, high, low, close, volume, closeTime, quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume, unused]
+ */
+export type KlineData = [
+  number, // Open time
+  string, // Open
+  string, // High
+  string, // Low
+  string, // Close
+  string, // Volume
+  number, // Close time
+  string, // Quote asset volume
+  number, // Number of trades
+  string, // Taker buy base asset volume
+  string, // Taker buy quote asset volume
+  string  // Unused field
+];
+
+/**
+ * Parsed kline data for analysis
+ */
+export interface ParsedKline {
+  openTime: Date;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+  closeTime: Date;
+  quoteVolume: string;
+  trades: number;
+  takerBuyBaseVolume: string;
+  takerBuyQuoteVolume: string;
+}
+
+/**
  * Result type for operations that can fail
  */
 export type Result<T, E = Error> =

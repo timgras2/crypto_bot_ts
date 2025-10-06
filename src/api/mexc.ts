@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import crypto from 'crypto';
-import { MexcConfig, ExchangeInfo, TickerResponse, OrderRequest, OrderResponse } from '../types.js';
+import { MexcConfig, ExchangeInfo, TickerResponse, OrderRequest, OrderResponse, KlineData, KlineInterval } from '../types.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -266,6 +266,32 @@ export class MexcAPI {
    */
   async getAccount(): Promise<unknown> {
     return this.request('GET', '/api/v3/account', {}, true);
+  }
+
+  /**
+   * Get kline/candlestick data for a symbol
+   * @param symbol - Trading pair symbol (e.g., "BTCUSDT")
+   * @param interval - Kline interval (e.g., "1m", "5m", "15m", "1h", "1d")
+   * @param startTime - Start time in milliseconds (optional)
+   * @param endTime - End time in milliseconds (optional)
+   * @param limit - Number of klines to return (default 500, max 1000)
+   */
+  async getKlines(
+    symbol: string,
+    interval: KlineInterval,
+    startTime?: number,
+    endTime?: number,
+    limit = 500
+  ): Promise<KlineData[] | null> {
+    const params: Record<string, string | number | undefined> = {
+      symbol,
+      interval,
+      startTime,
+      endTime,
+      limit,
+    };
+
+    return this.request<KlineData[]>('GET', '/api/v3/klines', params);
   }
 
   /**
