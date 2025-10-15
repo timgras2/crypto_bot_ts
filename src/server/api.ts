@@ -1,13 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import { loadJson } from '../utils/persistence.js';
-import { SerializedTradeState, CompletedTrade } from '../types.js';
+import { SerializedTradeState, CompletedTrade, TrackedListing } from '../types.js';
 import { calculateStats } from './stats.js';
 import { ListingScheduler } from '../scheduler/listing-scheduler.js';
 import { logger } from '../utils/logger.js';
 
 const ACTIVE_TRADES_FILE = 'active_trades.json';
 const COMPLETED_TRADES_FILE = 'completed_trades.json';
+const TRACKED_LISTINGS_FILE = 'tracked_listings.json';
 
 const app = express();
 const PORT = parseInt(process.env.API_PORT || '3001', 10);
@@ -96,6 +97,33 @@ app.get('/api/stats', async (_req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to calculate statistics',
+    });
+  }
+});
+
+/**
+ * GET /api/listings/tracked
+ * Returns all tracked listings
+ */
+app.get('/api/listings/tracked', async (_req, res) => {
+  try {
+    const trackedListings = await loadJson<TrackedListing[]>(TRACKED_LISTINGS_FILE, []);
+
+    // Sort by trackedAt descending (most recent first)
+    trackedListings.sort((a, b) => {
+      return new Date(b.trackedAt).getTime() - new Date(a.trackedAt).getTime();
+    });
+
+    res.json({
+      success: true,
+      data: trackedListings,
+      count: trackedListings.length,
+    });
+  } catch (error) {
+    logger.error(`Error fetching tracked listings: ${String(error)}`);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch tracked listings',
     });
   }
 });

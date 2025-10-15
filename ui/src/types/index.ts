@@ -57,3 +57,14 @@ export interface ScheduledListing {
   createdAt: string;
   tradedAt?: string;
 }
+
+export type TrackedListing = {
+  symbol: string;
+  trackingDuration: number;
+  highPrice: string;
+  lowPrice: string;
+  startPrice: string;
+  endPrice: string;
+  percentageChange: string;
+  trackedAt: string;
+};

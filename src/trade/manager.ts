@@ -216,17 +216,34 @@ export class TradeManager {
   ): Promise<Decimal | null> {
     let lastError: string = 'Unknown error';
 
+    // Get symbol precision and round quantity
+    const precision = await this.api.getSymbolPrecision(symbol);
+    let roundedQuantity: Decimal;
+
+    if (precision === null) {
+      logger.warn(
+        `Cannot get precision for ${symbol}, attempting sell with full quantity (exchange may reject)`
+      );
+      roundedQuantity = quantity;
+    } else {
+      // Round quantity to the correct decimal places
+      roundedQuantity = quantity.toDecimalPlaces(precision, Decimal.ROUND_DOWN);
+      logger.info(
+        `Selling ${symbol}: quantity ${quantity.toString()} rounded to ${roundedQuantity.toString()} (precision: ${precision})`
+      );
+    }
+
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         logger.info(
-          `Placing market sell order: ${symbol} for ${quantity.toString()} units (attempt ${attempt}/${maxAttempts})`
+          `Placing market sell order: ${symbol} for ${roundedQuantity.toString()} units (attempt ${attempt}/${maxAttempts})`
         );
 
         let orderResponse = await this.api.placeOrder({
           symbol,
           side: 'SELL',
           type: 'MARKET',
-          quantity: quantity.toString(),
+          quantity: roundedQuantity.toString(),
           timestamp: Date.now(),
         });
 
@@ -430,24 +447,7 @@ export class TradeManager {
       return;
     }
 
-    // Get symbol precision and round quantity
-    const precision = await this.api.getSymbolPrecision(symbol);
-    let roundedQuantity: Decimal;
-
-    if (precision === null) {
-      logger.warn(
-        `Cannot get precision for ${symbol}, attempting sell with full quantity (exchange may reject)`
-      );
-      roundedQuantity = trade.quantity;
-    } else {
-      // Round quantity to the correct decimal places
-      roundedQuantity = trade.quantity.toDecimalPlaces(precision, Decimal.ROUND_DOWN);
-      logger.info(
-        `Selling ${symbol}: quantity ${trade.quantity.toString()} rounded to ${roundedQuantity.toString()} (precision: ${precision})`
-      );
-    }
-
-    const sellPrice = await this.placeMarketSell(symbol, roundedQuantity);
+    const sellPrice = await this.placeMarketSell(symbol, trade.quantity);
     if (!sellPrice) {
       logger.error(`Failed to execute sell for ${symbol}`);
       return;

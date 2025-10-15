@@ -31,6 +31,35 @@ export interface MexcConfig {
 }
 
 /**
+ * Configuration for the listing tracker.
+ */
+export interface ListingTrackerConfig {
+  enableListingTracker: boolean;
+  /**
+   * The duration to track a new listing in minutes.
+   */
+  trackingDuration: number;
+  /**
+   * The interval to fetch price data in seconds.
+   */
+  trackingInterval: number;
+}
+
+/**
+ * Represents the analysis of a tracked listing.
+ */
+export interface TrackedListing {
+  symbol: MarketSymbol;
+  trackingDuration: number; // in minutes
+  highPrice: string;
+  lowPrice: string;
+  startPrice: string;
+  endPrice: string;
+  percentageChange: string;
+  trackedAt: string; // ISO string
+}
+
+/**
  * Current state of a trade
  */
 export interface TradeState {

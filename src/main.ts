@@ -6,6 +6,7 @@ import { ListingScheduler } from './scheduler/listing-scheduler.js';
 import { logger } from './utils/logger.js';
 import { MarketSymbol } from './types.js';
 import Decimal from 'decimal.js';
+import { ListingTracker } from './market/listing-tracker.js';
 
 /**
  * Main trading bot orchestrator
@@ -19,6 +20,7 @@ class TradingBot {
     private readonly api: MexcAPI,
     private readonly marketTracker: MarketTracker,
     private readonly tradeManager: TradeManager,
+    private readonly listingTracker: ListingTracker,
     private readonly config: ReturnType<typeof loadConfig>
   ) {
     this.scheduler = new ListingScheduler();
@@ -73,6 +75,9 @@ class TradingBot {
       `📈 Stop loss: ${this.config.trading.stopLossPct.toString()}% | Trailing stop: ${this.config.trading.trailingPct.toString()}%`
     );
     console.log(`💱 Quote currency: ${this.config.trading.quoteCurrency}`);
+    if (this.config.listingTracker.enableListingTracker) {
+      console.log(`👁️  New listings will be tracked for ${this.config.listingTracker.trackingDuration} minutes.`);
+    }
     console.log('-'.repeat(60));
 
     // Initialize scheduler once on startup
@@ -205,8 +210,16 @@ class TradingBot {
    */
   private async handleNewListing(market: MarketSymbol, skipVolumeCheck: boolean = false): Promise<void> {
     console.log(`\n🚨 NEW LISTING DETECTED: ${market}`);
-    logger.info(`Attempting to trade new listing: ${market}`);
+    logger.info(`Handling new listing: ${market}`);
 
+    if (this.config.listingTracker.enableListingTracker) {
+      console.log(`👁️  Starting tracking for ${market}...`);
+      await this.listingTracker.startTracking(market);
+      return;
+    }
+
+    // Original trading logic
+    logger.info(`Attempting to trade new listing: ${market}`);
     console.log(`🔍 Analyzing ${market}...`);
 
     // Try to get ticker data with retries
@@ -348,9 +361,10 @@ async function main(): Promise<void> {
     // Initialize components
     const marketTracker = new MarketTracker(api, config.trading.quoteCurrency);
     const tradeManager = new TradeManager(api, config.trading);
+    const listingTracker = new ListingTracker(api, config.listingTracker);
 
     // Create and run bot
-    const bot = new TradingBot(api, marketTracker, tradeManager, config);
+    const bot = new TradingBot(api, marketTracker, tradeManager, listingTracker, config);
     console.log('✅ Bot initialized successfully\n');
 
     await bot.run();

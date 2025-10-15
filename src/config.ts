@@ -1,7 +1,7 @@
 import { config } from 'dotenv';
 import { z } from 'zod';
 import Decimal from 'decimal.js';
-import { TradingConfig, MexcConfig } from './types.js';
+import { TradingConfig, MexcConfig, ListingTrackerConfig } from './types.js';
 import { logger } from './utils/logger.js';
 
 // Load environment variables
@@ -97,9 +97,29 @@ const mexcConfigSchema = z.object({
 });
 
 /**
+ * Zod schema for listing tracker configuration
+ */
+const listingTrackerConfigSchema = z.object({
+  enableListingTracker: z.string().transform(val => val === 'true'),
+  trackingDuration: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .refine((val) => val >= 1 && val <= 1440, { // 1 minute to 24 hours
+      message: 'TRACKING_DURATION must be between 1 and 1440 minutes',
+    }),
+  trackingInterval: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .refine((val) => val >= 10 && val <= 600, { // 10 seconds to 10 minutes
+      message: 'TRACKING_INTERVAL must be between 10 and 600 seconds',
+    }),
+});
+
+
+/**
  * Load and validate configuration from environment variables
  */
-export function loadConfig(): { trading: TradingConfig; mexc: MexcConfig } {
+export function loadConfig(): { trading: TradingConfig; mexc: MexcConfig; listingTracker: ListingTrackerConfig } {
   try {
     // Support backward compatibility with deprecated MIN_PROFIT_PCT
     const stopLossPct = process.env.STOP_LOSS_PCT || process.env.MIN_PROFIT_PCT || '5.0';
@@ -135,11 +155,20 @@ export function loadConfig(): { trading: TradingConfig; mexc: MexcConfig } {
       receiveWindow: process.env.RECEIVE_WINDOW || '5000',
     });
 
+    // Validate listing tracker configuration
+    const listingTrackerConfig = listingTrackerConfigSchema.parse({
+      enableListingTracker: process.env.ENABLE_LISTING_TRACKER || 'false',
+      trackingDuration: process.env.TRACKING_DURATION || '60', // 60 minutes
+      trackingInterval: process.env.TRACKING_INTERVAL || '60', // 60 seconds
+    });
+
+
     logger.info('Configuration loaded and validated successfully');
 
     return {
       trading: tradingConfig,
       mexc: mexcConfig,
+      listingTracker: listingTrackerConfig,
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
