@@ -17,7 +17,7 @@ export type CompletedTrade = SerializedTradeState & {
   sellTime: string;
   profitLossPct: string;
   profitLossQuote: string;
-  triggerReason: 'stop_loss' | 'trailing_stop' | 'manual';
+  triggerReason: 'stop_loss' | 'trailing_stop' | 'manual' | 'max_hold' | 'slippage_guard';
   durationHours: string;
 }
 

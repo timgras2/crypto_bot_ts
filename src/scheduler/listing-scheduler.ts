@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger.js';
 import { loadJson, saveJson } from '../utils/persistence.js';
+import type { SchedulerConfig } from '../types.js';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -20,14 +21,6 @@ export interface ScheduledListing {
 }
 
 /**
- * Configuration for the listing scheduler
- */
-export interface SchedulerConfig {
-  maxWaitAfterListing: number; // Stop trying after X seconds past listing time
-  retryInterval: number; // Retry interval in milliseconds if trade fails
-}
-
-/**
  * Callback function type for executing trades
  * Returns true if trade was successful, false if should retry
  */
@@ -43,12 +36,7 @@ export class ListingScheduler {
   private tradeExecutor?: TradeExecutor; // Callback for executing trades
   private lastFileModTime: number = 0; // Track file modification time
 
-  constructor(
-    private readonly config: SchedulerConfig = {
-      maxWaitAfterListing: 180, // Stop trying after 3 minutes (extended from 60s)
-      retryInterval: 100, // Retry every 100ms
-    }
-  ) {}
+  constructor(private readonly config: SchedulerConfig) {}
 
   /**
    * Register a callback function to execute trades when listing time arrives
@@ -245,10 +233,14 @@ export class ListingScheduler {
 
     // Set timer to execute trade at exact listing time
     const timer = setTimeout(() => {
-      logger.info(`⏰ Timer FIRED for ${listing.symbol} - executing scheduled trade now`);
-      console.log(`⏰ ${listing.symbol} listing time reached - executing trade!`);
-      this.activeTimers.delete(timerId);
-      void this.executeScheduledTrade(listing);
+      try {
+        logger.info(`⏰ Timer FIRED for ${listing.symbol} - executing scheduled trade now`);
+        console.log(`⏰ ${listing.symbol} listing time reached - executing trade!`);
+        void this.executeScheduledTrade(listing);
+      } finally {
+        // Always clean up timer from Map, even if execution throws
+        this.activeTimers.delete(timerId);
+      }
     }, timeUntilListing);
 
     this.activeTimers.set(timerId, timer);

@@ -4,6 +4,7 @@ import { loadJson } from '../utils/persistence.js';
 import { SerializedTradeState, CompletedTrade, TrackedListing } from '../types.js';
 import { calculateStats } from './stats.js';
 import { ListingScheduler } from '../scheduler/listing-scheduler.js';
+import { loadConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
 
 const ACTIVE_TRADES_FILE = 'active_trades.json';
@@ -13,8 +14,9 @@ const TRACKED_LISTINGS_FILE = 'tracked_listings.json';
 const app = express();
 const PORT = parseInt(process.env.API_PORT || '3001', 10);
 
-// Initialize scheduler for API endpoints
-const scheduler = new ListingScheduler();
+// Load config and initialize scheduler for API endpoints
+const config = loadConfig();
+const scheduler = new ListingScheduler(config.scheduler);
 scheduler.initialize().catch(error => {
   logger.error(`Failed to initialize scheduler: ${String(error)}`);
 });

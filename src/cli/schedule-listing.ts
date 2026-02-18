@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { ListingScheduler } from '../scheduler/listing-scheduler.js';
+import { loadConfig } from '../config.js';
 
 /**
  * CLI tool for managing scheduled listings
@@ -9,7 +10,9 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const command = args[0];
 
-  const scheduler = new ListingScheduler();
+  // Load config to get scheduler settings
+  const config = loadConfig();
+  const scheduler = new ListingScheduler(config.scheduler);
   await scheduler.initialize();
 
   try {

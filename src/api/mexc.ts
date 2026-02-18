@@ -1,6 +1,15 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import crypto from 'crypto';
-import { MexcConfig, ExchangeInfo, TickerResponse, OrderRequest, OrderResponse, KlineData, KlineInterval } from '../types.js';
+import {
+  MexcConfig,
+  ExchangeInfo,
+  TickerResponse,
+  OrderRequest,
+  OrderResponse,
+  KlineData,
+  KlineInterval,
+  OrderBookSnapshot,
+} from '../types.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -146,7 +155,6 @@ export class MexcAPI {
         logger.error(`MEXC API error: ${error.message}`, {
           endpoint,
           status: error.response?.status,
-          data: error.response?.data,
         });
       } else {
         logger.error(`Unexpected error: ${String(error)}`);
@@ -223,6 +231,17 @@ export class MexcAPI {
       { symbol }
     );
     return response?.price ?? null;
+  }
+
+  /**
+   * Get order book snapshot for spread/depth quality checks.
+   */
+  async getOrderBook(symbol: string, limit: number = 20): Promise<OrderBookSnapshot | null> {
+    const safeLimit = Math.max(5, Math.min(100, limit));
+    return this.request<OrderBookSnapshot>('GET', '/api/v3/depth', {
+      symbol,
+      limit: safeLimit,
+    });
   }
 
   /**

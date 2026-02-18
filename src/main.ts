@@ -7,6 +7,19 @@ import { logger } from './utils/logger.js';
 import { MarketSymbol } from './types.js';
 import Decimal from 'decimal.js';
 import { ListingTracker } from './market/listing-tracker.js';
+import { StrategyEngine } from './strategy/engine.js';
+import { calculateMomentumPct } from './strategy/momentum.js';
+import { evaluatePullbackSignal } from './strategy/pullback.js';
+import { evaluateEntryQualityModel } from './strategy/entry-quality.js';
+
+/**
+ * Options for handling new listings
+ */
+interface HandleListingOptions {
+  skipVolumeCheck?: boolean;
+}
+
+type EntrySource = 'new_listing' | 'scheduled_listing' | 'pullback';
 
 /**
  * Main trading bot orchestrator
@@ -15,6 +28,9 @@ class TradingBot {
   private running = true;
   private previousMarkets: string[] = [];
   private scheduler: ListingScheduler;
+  private strategyEngine: StrategyEngine;
+  private cooldownUntil = new Map<string, number>();
+  private pullbackCursor = 0;
 
   constructor(
     private readonly api: MexcAPI,
@@ -23,7 +39,8 @@ class TradingBot {
     private readonly listingTracker: ListingTracker,
     private readonly config: ReturnType<typeof loadConfig>
   ) {
-    this.scheduler = new ListingScheduler();
+    this.scheduler = new ListingScheduler(config.scheduler);
+    this.strategyEngine = new StrategyEngine(config.trading, config.strategy);
     this.setupSignalHandlers();
   }
 
@@ -68,15 +85,23 @@ class TradingBot {
    */
   async run(): Promise<void> {
     logger.info('Starting trading bot');
-    console.log('🤖 Bot is now active and scanning for new listings...');
+    console.log('🤖 Bot is now active and scanning markets...');
     console.log(`💰 Max trade amount: ${this.config.trading.maxTradeAmount.toString()} USDT`);
     console.log(`🔄 Checking every ${this.config.trading.checkInterval} seconds`);
     console.log(
       `📈 Stop loss: ${this.config.trading.stopLossPct.toString()}% | Trailing stop: ${this.config.trading.trailingPct.toString()}%`
     );
     console.log(`💱 Quote currency: ${this.config.trading.quoteCurrency}`);
+    console.log(
+      `🧠 Strategy v2.0 | Max concurrent: ${this.config.strategy.maxConcurrentTrades} | Max hold: ${this.config.strategy.maxHoldMinutes}m`
+    );
+    console.log(
+      `🎯 Triggers | New listings: ${this.config.strategy.enableNewListingTrigger ? 'ON' : 'OFF'} | Pullback: ${this.config.strategy.enablePullbackTrigger ? 'ON' : 'OFF'}`
+    );
     if (this.config.listingTracker.enableListingTracker) {
-      console.log(`👁️  New listings will be tracked for ${this.config.listingTracker.trackingDuration} minutes.`);
+      console.log(
+        `👁️  New listings will be tracked for ${this.config.listingTracker.trackingDuration} minutes.`
+      );
     }
     console.log('-'.repeat(60));
 
@@ -95,7 +120,7 @@ class TradingBot {
       }
 
       // Execute the trade with volume check disabled (scheduled listings have 0 volume at start)
-      await this.handleNewListing(fullSymbol, true);
+      await this.handleEntryOpportunity(fullSymbol, 'scheduled_listing', { skipVolumeCheck: true });
       return true; // Success
     });
 
@@ -132,7 +157,7 @@ class TradingBot {
             );
           } else {
             console.log(
-              `🕐 ${currentTime} | ✅ Bot running | 👀 Scanning for new listings... | Scan #${scanCount}`
+              `🕐 ${currentTime} | ✅ Bot running | 👀 Scanning entry triggers... | Scan #${scanCount}`
             );
           }
         }
@@ -166,8 +191,9 @@ class TradingBot {
         }
 
         // Detect new listings
-        const { newListings, currentMarkets } =
-          await this.marketTracker.detectNewListings(this.previousMarkets);
+        const { newListings, currentMarkets } = await this.marketTracker.detectNewListings(
+          this.previousMarkets
+        );
 
         // Update stored markets
         if (currentMarkets.length > 0) {
@@ -178,18 +204,28 @@ class TradingBot {
           if (isFirstRun && scanCount === 1) {
             console.log(`✅ Baseline established: ${currentMarkets.length} existing markets saved`);
             console.log(
-              `📊 Now monitoring for NEW ${this.config.trading.quoteCurrency} listings...`
+              `📊 Monitoring ${this.config.trading.quoteCurrency} markets for configured triggers...`
             );
           } else if (scanCount === 1) {
             console.log(
-              `📊 Monitoring ${currentMarkets.length} ${this.config.trading.quoteCurrency} markets for new listings`
+              `📊 Monitoring ${currentMarkets.length} ${this.config.trading.quoteCurrency} markets for configured triggers`
             );
           }
         }
 
         // Process naturally detected new listings
-        for (const market of newListings) {
-          await this.handleNewListing(market);
+        if (this.config.strategy.enableNewListingTrigger) {
+          for (const market of newListings) {
+            await this.handleEntryOpportunity(market, 'new_listing');
+          }
+        } else if (newListings.length > 0) {
+          logger.info(
+            `Skipped ${newListings.length} new listings because ENABLE_NEW_LISTING_TRIGGER=false`
+          );
+        }
+
+        if (this.config.strategy.enablePullbackTrigger && currentMarkets.length > 0) {
+          await this.scanPullbackTriggers(currentMarkets);
         }
 
         // Normal polling interval (scheduled listings are handled by timers)
@@ -205,21 +241,92 @@ class TradingBot {
     await this.shutdown();
   }
 
-  /**
-   * Handle a new listing detection
-   */
-  private async handleNewListing(market: MarketSymbol, skipVolumeCheck: boolean = false): Promise<void> {
-    console.log(`\n🚨 NEW LISTING DETECTED: ${market}`);
-    logger.info(`Handling new listing: ${market}`);
+  private getPullbackCandidates(markets: string[]): MarketSymbol[] {
+    const sorted = [...markets].sort();
+    const chunkSize = Math.min(this.config.strategy.pullbackScanMarketsPerCycle, sorted.length);
+    const start = this.pullbackCursor % sorted.length;
+    const selected: MarketSymbol[] = [];
 
-    if (this.config.listingTracker.enableListingTracker) {
-      console.log(`👁️  Starting tracking for ${market}...`);
-      await this.listingTracker.startTracking(market);
+    for (let i = 0; i < chunkSize; i++) {
+      const index = (start + i) % sorted.length;
+      const market = sorted[index];
+      if (market) {
+        selected.push(market as MarketSymbol);
+      }
+    }
+
+    this.pullbackCursor = (start + chunkSize) % sorted.length;
+    return selected;
+  }
+
+  private async scanPullbackTriggers(currentMarkets: string[]): Promise<void> {
+    const candidates = this.getPullbackCandidates(currentMarkets);
+    if (candidates.length === 0) {
       return;
     }
 
-    // Original trading logic
-    logger.info(`Attempting to trade new listing: ${market}`);
+    for (const market of candidates) {
+      if (this.tradeManager.getActiveTradesCount() >= this.config.strategy.maxConcurrentTrades) {
+        return;
+      }
+
+      const cooldownExpiry = this.cooldownUntil.get(market) ?? 0;
+      if (cooldownExpiry > Date.now()) {
+        continue;
+      }
+
+      const klines = await this.api.getKlines(
+        market,
+        '1m',
+        this.config.strategy.pullbackLookbackCandles
+      );
+      const signal = evaluatePullbackSignal(klines, this.config.strategy);
+
+      if (!signal.shouldEnter) {
+        continue;
+      }
+
+      if (this.config.strategy.enableV4EntryModel) {
+        const quality = await evaluateEntryQualityModel({
+          api: this.api,
+          symbol: market,
+          strategy: this.config.strategy,
+          tradeAmount: this.config.trading.maxTradeAmount,
+        });
+        if (!quality.shouldEnter) {
+          logger.info(`${market} ${quality.reason}`);
+          continue;
+        }
+        logger.info(`${market} ${quality.reason}`);
+      }
+
+      logger.info(`Pullback trigger matched for ${market}: ${signal.reason}`);
+      await this.handleEntryOpportunity(market, 'pullback');
+      break;
+    }
+  }
+
+  /**
+   * Evaluate and execute an entry opportunity.
+   */
+  private async handleEntryOpportunity(
+    market: MarketSymbol,
+    source: EntrySource,
+    options: HandleListingOptions = {}
+  ): Promise<void> {
+    const { skipVolumeCheck = false } = options;
+    const sourceLabel = source.replace('_', ' ').toUpperCase();
+    console.log(`\n🚨 ${sourceLabel} TRIGGER: ${market}`);
+    logger.info(`Handling ${sourceLabel} trigger: ${market}`);
+
+    if (source === 'new_listing' && this.config.listingTracker.enableListingTracker) {
+      console.log(`👁️  Starting tracking for ${market}...`);
+      this.listingTracker.startTracking(market);
+      return;
+    }
+
+    // Shared entry execution flow
+    logger.info(`Attempting to trade trigger for ${market}`);
     console.log(`🔍 Analyzing ${market}...`);
 
     // Try to get ticker data with retries
@@ -236,47 +343,64 @@ class TradingBot {
       ticker = await this.api.getTicker24h(market);
     }
 
-    // Determine trade amount
-    let tradeAmount = this.config.trading.maxTradeAmount;
-
     if (!ticker) {
       console.log(`⚠️  No ticker data available for ${market} after ${maxTickerRetries} attempts`);
-      console.log(`🎲 New listing might be too fresh - attempting trade without volume validation`);
-      logger.warn(`Proceeding with ${market} trade without ticker validation`);
-
-      // Use 50% of max for safety, capped at 5 USDT
-      tradeAmount = Decimal.min(this.config.trading.maxTradeAmount.mul(0.5), new Decimal(5));
-      console.log(`🛡️  Using reduced amount ${tradeAmount.toString()} USDT for safety`);
     } else {
-      // Show ticker data
       const volume = new Decimal(ticker.quoteVolume);
-      console.log(
-        `📊 ${market} | Price: ${ticker.lastPrice} | Volume: ${volume.toString()} USDT`
+      console.log(`📊 ${market} | Price: ${ticker.lastPrice} | Volume: ${volume.toString()} USDT`);
+    }
+
+    const cooldownExpiry = this.cooldownUntil.get(market) ?? 0;
+    const onCooldown = cooldownExpiry > Date.now();
+
+    const decision = this.strategyEngine.decideEntry({
+      ticker,
+      skipVolumeCheck,
+      activeTradesCount: this.tradeManager.getActiveTradesCount(),
+      onCooldown,
+    });
+
+    if (!decision.shouldTrade) {
+      console.log(`⛔ ${decision.reason}`);
+      logger.info(`${market} decision: ${decision.reason}`);
+      return;
+    }
+
+    if (this.config.strategy.aggressiveMode) {
+      const momentumPct = await calculateMomentumPct(
+        this.api,
+        market,
+        this.config.strategy.momentumLookbackMinutes
       );
-
-      // Validate volume (skip for scheduled listings as they start with 0 volume)
-      if (!skipVolumeCheck) {
-        const minVolumeThreshold = this.config.trading.maxTradeAmount.mul(10);
-
-        if (volume.lt(minVolumeThreshold)) {
+      if (momentumPct !== null) {
+        console.log(
+          `⚡ Momentum (${this.config.strategy.momentumLookbackMinutes}m): ${momentumPct.toFixed(2)}%`
+        );
+        if (momentumPct.lt(this.config.strategy.minMomentumPct)) {
           console.log(
-            `⚠️  Volume too low (${volume.toString()} < ${minVolumeThreshold.toString()} USDT), skipping...`
+            `⛔ Momentum gate blocked entry (${momentumPct.toFixed(2)}% < ${this.config.strategy.minMomentumPct.toString()}%)`
           );
-          logger.warn(`Skipping ${market} due to insufficient volume: ${volume.toString()}`);
           return;
         }
       } else {
-        console.log(`⏰ Scheduled listing - skipping volume check (listings start with 0 volume)`);
-        logger.info(`Scheduled listing ${market} - bypassing volume validation, using full trade amount`);
+        logger.warn(`Momentum unavailable for ${market}; proceeding with high-risk mode`);
       }
     }
+
+    const tradeAmount = decision.tradeAmount;
+    console.log(`🧮 ${decision.reason}`);
+    console.log(
+      `💼 Active exposure: ${this.tradeManager.getTotalActiveExposure().toFixed(4)} ${this.config.trading.quoteCurrency}`
+    );
 
     // Execute buy order
     console.log(`💸 EXECUTING BUY ORDER: ${tradeAmount.toString()} USDT of ${market}`);
     const buyResult = await this.tradeManager.placeMarketBuy(market, tradeAmount);
 
     if (buyResult) {
-      console.log(`✅ BUY SUCCESS: ${market} at ${buyResult.avgPrice.toString()} USDT (qty: ${buyResult.quantity.toString()})`);
+      console.log(
+        `✅ BUY SUCCESS: ${market} at ${buyResult.avgPrice.toString()} USDT (qty: ${buyResult.quantity.toString()})`
+      );
 
       // Check for slippage if ticker data is available
       if (ticker) {
@@ -290,13 +414,32 @@ class TradingBot {
           console.log(
             `⚠️  Slippage: ${slippageStr}% (ticker: ${tickerPrice.toString()}, executed: ${executionPrice.toString()})`
           );
+          if (slippage.abs().gt(this.config.strategy.maxAllowedSlippagePct)) {
+            console.log(
+              `🛑 Slippage guard triggered (${slippage.abs().toFixed(2)}% > ${this.config.strategy.maxAllowedSlippagePct.toString()}%) - exiting position`
+            );
+            await this.tradeManager.startMonitoring(
+              market,
+              buyResult.avgPrice,
+              buyResult.quantity,
+              buyResult.investedQuote
+            );
+            await this.tradeManager.forceProtectiveExit(market);
+            return;
+          }
         } else {
           logger.info(`Slippage on ${market}: ${slippage.toFixed(2)}%`);
         }
       }
 
       console.log(`🎯 Starting monitoring with trailing stop-loss...`);
-      await this.tradeManager.startMonitoring(market, buyResult.avgPrice, buyResult.quantity, buyResult.investedQuote);
+      await this.tradeManager.startMonitoring(
+        market,
+        buyResult.avgPrice,
+        buyResult.quantity,
+        buyResult.investedQuote
+      );
+      this.cooldownUntil.set(market, Date.now() + this.config.strategy.cooldownMinutes * 60 * 1000);
     } else {
       console.log(`❌ BUY FAILED: Could not execute order for ${market}`);
     }
@@ -352,15 +495,15 @@ async function main(): Promise<void> {
     if (!accountInfo) {
       throw new Error(
         'Failed to authenticate with MEXC API.\n' +
-        'Please check your MEXC_API_KEY and MEXC_API_SECRET in .env file.\n' +
-        'Make sure the API key has spot trading permissions enabled.'
+          'Please check your MEXC_API_KEY and MEXC_API_SECRET in .env file.\n' +
+          'Make sure the API key has spot trading permissions enabled.'
       );
     }
     console.log('✅ API credentials validated successfully');
 
     // Initialize components
     const marketTracker = new MarketTracker(api, config.trading.quoteCurrency);
-    const tradeManager = new TradeManager(api, config.trading);
+    const tradeManager = new TradeManager(api, config.trading, config.strategy);
     const listingTracker = new ListingTracker(api, config.listingTracker);
 
     // Create and run bot

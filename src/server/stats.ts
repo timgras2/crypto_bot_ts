@@ -39,6 +39,32 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
     };
   }
 
+  const validTrades = completedTrades.filter((trade) => {
+    try {
+      const profitLossQuote = new Decimal(trade.profitLossQuote);
+      const profitLossPct = new Decimal(trade.profitLossPct);
+      const duration = new Decimal(trade.durationHours);
+      return profitLossQuote.isFinite() && profitLossPct.isFinite() && duration.isFinite();
+    } catch {
+      return false;
+    }
+  });
+
+  if (validTrades.length === 0) {
+    return {
+      totalTrades: 0,
+      profitableTrades: 0,
+      losingTrades: 0,
+      winRate: 0,
+      totalProfitLossUsdt: '0.00',
+      totalProfitLossPct: '0.00',
+      avgProfitLossPct: '0.00',
+      avgDurationHours: '0.0',
+      bestTrade: null,
+      worstTrade: null,
+    };
+  }
+
   let totalProfitLossUsdt = new Decimal(0);
   let totalProfitLossPct = new Decimal(0);
   let totalDurationHours = new Decimal(0);
@@ -48,7 +74,7 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
   let bestTrade: { symbol: string; profitPct: Decimal } | null = null;
   let worstTrade: { symbol: string; lossPct: Decimal } | null = null;
 
-  for (const trade of completedTrades) {
+  for (const trade of validTrades) {
     const profitLossQuote = new Decimal(trade.profitLossQuote);
     const profitLossPct = new Decimal(trade.profitLossPct);
     const duration = new Decimal(trade.durationHours);
@@ -74,7 +100,7 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
     }
   }
 
-  const totalTrades = completedTrades.length;
+  const totalTrades = validTrades.length;
   const winRate = totalTrades > 0 ? (profitableCount / totalTrades) * 100 : 0;
   const avgProfitLossPct = totalProfitLossPct.div(totalTrades);
   const avgDurationHours = totalDurationHours.div(totalTrades);

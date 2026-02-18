@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { MexcAPI } from '../api/mexc.js';
 import {
   TradingConfig,
+  StrategyConfig,
   TradeState,
   SerializedTradeState,
   CompletedTrade,
@@ -23,8 +24,30 @@ export class TradeManager {
 
   constructor(
     private readonly api: MexcAPI,
-    private readonly config: TradingConfig
+    private readonly config: TradingConfig,
+    private readonly strategyConfig: StrategyConfig
   ) {}
+
+  private isValidFilledOrder(
+    executedQtyRaw: string,
+    quoteQtyRaw: string
+  ): {
+    ok: boolean;
+    executedQty: Decimal;
+    quoteQty: Decimal;
+    reason?: string;
+  } {
+    const executedQty = new Decimal(executedQtyRaw);
+    const quoteQty = new Decimal(quoteQtyRaw);
+
+    if (!executedQty.isFinite() || !quoteQty.isFinite()) {
+      return { ok: false, executedQty, quoteQty, reason: 'non-finite fill values' };
+    }
+    if (executedQty.lte(0) || quoteQty.lte(0)) {
+      return { ok: false, executedQty, quoteQty, reason: 'zero/negative fill values' };
+    }
+    return { ok: true, executedQty, quoteQty };
+  }
 
   /**
    * Serialize TradeState for JSON storage
@@ -39,6 +62,11 @@ export class TradeManager {
       highestPrice: trade.highestPrice.toString(),
       trailingStopPrice: trade.trailingStopPrice.toString(),
       stopLossPrice: trade.stopLossPrice.toString(),
+      breakEvenArmed: trade.breakEvenArmed,
+      profitLockArmed: trade.profitLockArmed,
+      scalpModeArmed: trade.scalpModeArmed,
+      pyramidEntries: trade.pyramidEntries,
+      ...(trade.lastPyramidAt ? { lastPyramidAt: trade.lastPyramidAt } : {}),
       startTime: trade.startTime.toISOString(),
       lastUpdate: trade.lastUpdate.toISOString(),
     };
@@ -49,9 +77,17 @@ export class TradeManager {
    */
   private deserializeTrade(data: SerializedTradeState): TradeState {
     // For backward compatibility: if investedQuote is missing, calculate from buyPrice * quantity
-    const investedQuote = data.investedQuote
-      ? new Decimal(data.investedQuote)
-      : new Decimal(data.buyPrice).mul(new Decimal(data.quantity));
+    let investedQuote: Decimal;
+    if (data.investedQuote) {
+      investedQuote = new Decimal(data.investedQuote);
+    } else {
+      // Fallback for old trades without investedQuote field
+      investedQuote = new Decimal(data.buyPrice).mul(new Decimal(data.quantity));
+      logger.warn(
+        `Trade ${data.market} missing investedQuote field - calculated fallback value ${investedQuote.toString()} ` +
+          `(buyPrice * quantity). This may be inaccurate if fees were applied. Consider closing and re-opening this trade.`
+      );
+    }
 
     return {
       market: data.market as MarketSymbol,
@@ -62,6 +98,11 @@ export class TradeManager {
       highestPrice: new Decimal(data.highestPrice),
       trailingStopPrice: new Decimal(data.trailingStopPrice),
       stopLossPrice: new Decimal(data.stopLossPrice),
+      breakEvenArmed: data.breakEvenArmed ?? false,
+      profitLockArmed: data.profitLockArmed ?? false,
+      scalpModeArmed: data.scalpModeArmed ?? false,
+      pyramidEntries: data.pyramidEntries ?? 0,
+      ...(data.lastPyramidAt ? { lastPyramidAt: data.lastPyramidAt } : {}),
       startTime: new Date(data.startTime),
       lastUpdate: new Date(data.lastUpdate),
     };
@@ -94,7 +135,12 @@ export class TradeManager {
       try {
         const trade = this.deserializeTrade(serialized);
         this.activeTrades.set(trade.market, trade);
-        await this.startMonitoring(trade.market, trade.buyPrice, trade.quantity, trade.investedQuote);
+        await this.startMonitoring(
+          trade.market,
+          trade.buyPrice,
+          trade.quantity,
+          trade.investedQuote
+        );
         logger.info(`Restored monitoring for ${trade.market}`);
       } catch (error) {
         logger.error(`Failed to restore trade for ${serialized.market}: ${String(error)}`);
@@ -158,7 +204,9 @@ export class TradeManager {
               await new Promise((resolve) => setTimeout(resolve, delay));
               continue;
             }
-            logger.error(`Failed to query order details for ${symbol} after ${maxAttempts} attempts`);
+            logger.error(
+              `Failed to query order details for ${symbol} after ${maxAttempts} attempts`
+            );
             return null;
           }
 
@@ -174,9 +222,35 @@ export class TradeManager {
           orderResponse = orderDetails;
         }
 
-        // Calculate average buy price and quantity
-        const executedQty = new Decimal(orderResponse.executedQty);
-        const cumulativeQuoteQty = new Decimal(orderResponse.cummulativeQuoteQty);
+        const validation = this.isValidFilledOrder(
+          orderResponse.executedQty,
+          orderResponse.cummulativeQuoteQty
+        );
+        if (!validation.ok) {
+          lastError = `Invalid buy fill: ${validation.reason}`;
+          if (attempt < maxAttempts) {
+            const delay = Math.min(1500 * attempt, 5000);
+            logger.warn(
+              `${symbol} buy fill invalid (${validation.reason}), retrying in ${delay}ms...`,
+              {
+                executedQty: orderResponse.executedQty,
+                cummulativeQuoteQty: orderResponse.cummulativeQuoteQty,
+                status: orderResponse.status,
+              }
+            );
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            continue;
+          }
+          logger.error(`Rejected invalid buy fill for ${symbol}: ${validation.reason}`, {
+            executedQty: orderResponse.executedQty,
+            cummulativeQuoteQty: orderResponse.cummulativeQuoteQty,
+            status: orderResponse.status,
+          });
+          return null;
+        }
+
+        const executedQty = validation.executedQty;
+        const cumulativeQuoteQty = validation.quoteQty;
         const avgPrice = cumulativeQuoteQty.div(executedQty);
 
         logger.info(
@@ -202,7 +276,9 @@ export class TradeManager {
     }
 
     // Should never reach here, but just in case
-    logger.error(`Buy order failed after all retry attempts for ${symbol}. Last error: ${lastError}`);
+    logger.error(
+      `Buy order failed after all retry attempts for ${symbol}. Last error: ${lastError}`
+    );
     return null;
   }
 
@@ -279,7 +355,9 @@ export class TradeManager {
               await new Promise((resolve) => setTimeout(resolve, delay));
               continue;
             }
-            logger.error(`Failed to query order details for ${symbol} after ${maxAttempts} attempts`);
+            logger.error(
+              `Failed to query order details for ${symbol} after ${maxAttempts} attempts`
+            );
             return null;
           }
 
@@ -295,8 +373,35 @@ export class TradeManager {
           orderResponse = orderDetails;
         }
 
-        const executedQty = new Decimal(orderResponse.executedQty);
-        const cumulativeQuoteQty = new Decimal(orderResponse.cummulativeQuoteQty);
+        const validation = this.isValidFilledOrder(
+          orderResponse.executedQty,
+          orderResponse.cummulativeQuoteQty
+        );
+        if (!validation.ok) {
+          lastError = `Invalid sell fill: ${validation.reason}`;
+          if (attempt < maxAttempts) {
+            const delay = Math.min(1500 * attempt, 5000);
+            logger.warn(
+              `${symbol} sell fill invalid (${validation.reason}), retrying in ${delay}ms...`,
+              {
+                executedQty: orderResponse.executedQty,
+                cummulativeQuoteQty: orderResponse.cummulativeQuoteQty,
+                status: orderResponse.status,
+              }
+            );
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            continue;
+          }
+          logger.error(`Rejected invalid sell fill for ${symbol}: ${validation.reason}`, {
+            executedQty: orderResponse.executedQty,
+            cummulativeQuoteQty: orderResponse.cummulativeQuoteQty,
+            status: orderResponse.status,
+          });
+          return null;
+        }
+
+        const executedQty = validation.executedQty;
+        const cumulativeQuoteQty = validation.quoteQty;
         const avgPrice = cumulativeQuoteQty.div(executedQty);
 
         logger.info(`Sell order executed: ${symbol} at avg price ${avgPrice.toString()}`);
@@ -320,14 +425,21 @@ export class TradeManager {
     }
 
     // Should never reach here, but just in case
-    logger.error(`Sell order failed after all retry attempts for ${symbol}. Last error: ${lastError}`);
+    logger.error(
+      `Sell order failed after all retry attempts for ${symbol}. Last error: ${lastError}`
+    );
     return null;
   }
 
   /**
    * Start monitoring a trade with trailing stop-loss
    */
-  async startMonitoring(symbol: MarketSymbol, buyPrice: Decimal, quantity: Decimal, investedQuote: Decimal): Promise<void> {
+  async startMonitoring(
+    symbol: MarketSymbol,
+    buyPrice: Decimal,
+    quantity: Decimal,
+    investedQuote: Decimal
+  ): Promise<void> {
     // Prevent duplicate monitoring tasks
     if (this.monitoringTasks.has(symbol)) {
       logger.warn(`Already monitoring ${symbol}, skipping duplicate startMonitoring call`);
@@ -347,6 +459,10 @@ export class TradeManager {
       highestPrice: buyPrice,
       trailingStopPrice,
       stopLossPrice,
+      breakEvenArmed: false,
+      profitLockArmed: false,
+      scalpModeArmed: false,
+      pyramidEntries: 0,
       startTime: new Date(),
       lastUpdate: new Date(),
     };
@@ -391,9 +507,12 @@ export class TradeManager {
         // Update highest price and trailing stop
         if (currentPrice.gt(trade.highestPrice)) {
           trade.highestPrice = currentPrice;
-          trade.trailingStopPrice = currentPrice.mul(
-            new Decimal(1).minus(this.config.trailingPct.div(100))
-          );
+          const trailingPct = trade.scalpModeArmed
+            ? this.strategyConfig.scalpTrailingPct
+            : trade.profitLockArmed
+              ? this.strategyConfig.profitLockTrailingPct
+              : this.config.trailingPct;
+          trade.trailingStopPrice = currentPrice.mul(new Decimal(1).minus(trailingPct.div(100)));
           logger.info(
             `${symbol} new high: ${currentPrice.toString()}, trailing stop: ${trade.trailingStopPrice.toString()}`
           );
@@ -401,6 +520,43 @@ export class TradeManager {
 
         // Check stop conditions
         const profitPct = trade.currentPrice.minus(trade.buyPrice).div(trade.buyPrice).mul(100);
+        const elapsedMinutes = (Date.now() - trade.startTime.getTime()) / 60000;
+
+        // Upgrade stop-loss to break-even once first target is reached
+        if (!trade.breakEvenArmed && profitPct.gte(this.strategyConfig.breakEvenActivationPct)) {
+          trade.breakEvenArmed = true;
+          trade.stopLossPrice = Decimal.max(trade.stopLossPrice, trade.buyPrice);
+          logger.info(
+            `${symbol} break-even armed at ${profitPct.toFixed(2)}%, stop loss moved to ${trade.stopLossPrice.toString()}`
+          );
+        }
+
+        // Switch to tighter trailing once stronger profit target is reached
+        if (!trade.profitLockArmed && profitPct.gte(this.strategyConfig.profitLockActivationPct)) {
+          trade.profitLockArmed = true;
+          trade.trailingStopPrice = currentPrice.mul(
+            new Decimal(1).minus(this.strategyConfig.profitLockTrailingPct.div(100))
+          );
+          logger.info(
+            `${symbol} profit lock armed at ${profitPct.toFixed(2)}%, trailing stop tightened to ${trade.trailingStopPrice.toString()}`
+          );
+        }
+
+        // Ultra-aggressive scalp mode to lock large spikes quickly
+        if (!trade.scalpModeArmed && profitPct.gte(this.strategyConfig.scalpActivationPct)) {
+          trade.scalpModeArmed = true;
+          trade.trailingStopPrice = currentPrice.mul(
+            new Decimal(1).minus(this.strategyConfig.scalpTrailingPct.div(100))
+          );
+          logger.info(
+            `${symbol} scalp mode armed at ${profitPct.toFixed(2)}%, trailing compressed to ${trade.trailingStopPrice.toString()}`
+          );
+        }
+
+        // Pyramiding: add to winners in strong trend
+        if (this.shouldPyramid(trade, profitPct)) {
+          await this.tryPyramid(symbol, trade);
+        }
 
         // Triggered trailing stop (profit protection)
         if (currentPrice.lt(trade.trailingStopPrice) && currentPrice.gt(trade.buyPrice)) {
@@ -417,6 +573,15 @@ export class TradeManager {
             `${symbol} triggered stop loss at ${currentPrice.toString()} (loss: ${profitPct.toFixed(2)}%)`
           );
           await this.executeSell(symbol, 'stop_loss');
+          break;
+        }
+
+        // Time-based capital recycling
+        if (elapsedMinutes >= this.strategyConfig.maxHoldMinutes) {
+          logger.info(
+            `${symbol} reached max hold time (${this.strategyConfig.maxHoldMinutes}m), closing position at ${profitPct.toFixed(2)}%`
+          );
+          await this.executeSell(symbol, 'max_hold');
           break;
         }
 
@@ -439,7 +604,7 @@ export class TradeManager {
    */
   private async executeSell(
     symbol: MarketSymbol,
-    reason: 'stop_loss' | 'trailing_stop' | 'manual'
+    reason: 'stop_loss' | 'trailing_stop' | 'manual' | 'max_hold' | 'slippage_guard'
   ): Promise<void> {
     const trade = this.activeTrades.get(symbol);
     if (!trade) {
@@ -470,7 +635,7 @@ export class TradeManager {
   private async recordCompletedTrade(
     symbol: MarketSymbol,
     sellPrice: Decimal,
-    reason: 'stop_loss' | 'trailing_stop' | 'manual'
+    reason: 'stop_loss' | 'trailing_stop' | 'manual' | 'max_hold' | 'slippage_guard'
   ): Promise<void> {
     const trade = this.activeTrades.get(symbol);
     if (!trade) return;
@@ -493,9 +658,7 @@ export class TradeManager {
     completedTrades.push(completedTrade);
     await saveJson(COMPLETED_TRADES_FILE, completedTrades);
 
-    logger.info(
-      `Recorded completed trade: ${symbol} ${profitPct.toFixed(2)}% (${reason})`
-    );
+    logger.info(`Recorded completed trade: ${symbol} ${profitPct.toFixed(2)}% (${reason})`);
   }
 
   /**
@@ -505,6 +668,86 @@ export class TradeManager {
     this.monitoringTasks.get(symbol)?.abort();
     this.monitoringTasks.delete(symbol);
     logger.info(`Stopped monitoring ${symbol}`);
+  }
+
+  /**
+   * Determines whether another pyramid entry is allowed.
+   */
+  private shouldPyramid(trade: TradeState, profitPct: Decimal): boolean {
+    if (!this.strategyConfig.aggressiveMode || !this.strategyConfig.pyramidingEnabled) {
+      return false;
+    }
+
+    if (trade.pyramidEntries >= this.strategyConfig.maxPyramidEntries) {
+      return false;
+    }
+
+    if (profitPct.lt(this.strategyConfig.pyramidTriggerPct)) {
+      return false;
+    }
+
+    if (!trade.lastPyramidAt) {
+      return true;
+    }
+
+    const lastPyramidMs = new Date(trade.lastPyramidAt).getTime();
+    const minWaitMs = this.strategyConfig.minSecondsBetweenPyramids * 1000;
+    return Date.now() - lastPyramidMs >= minWaitMs;
+  }
+
+  /**
+   * Adds to an existing winning position and recomputes weighted average entry.
+   */
+  private async tryPyramid(symbol: MarketSymbol, trade: TradeState): Promise<void> {
+    const addAmount = this.config.maxTradeAmount.mul(this.strategyConfig.pyramidSizePct).div(100);
+    logger.info(
+      `${symbol} pyramiding attempt ${trade.pyramidEntries + 1}/${this.strategyConfig.maxPyramidEntries} for ${addAmount.toString()} ${this.config.quoteCurrency}`
+    );
+
+    const add = await this.placeMarketBuy(symbol, addAmount, 2);
+    if (!add) {
+      logger.warn(`${symbol} pyramiding buy failed`);
+      return;
+    }
+    if (!add.avgPrice.isFinite() || add.quantity.lte(0) || add.investedQuote.lte(0)) {
+      logger.warn(`${symbol} pyramiding returned invalid fill; skipping state update`, {
+        avgPrice: add.avgPrice.toString(),
+        quantity: add.quantity.toString(),
+        investedQuote: add.investedQuote.toString(),
+      });
+      return;
+    }
+
+    const prevQty = trade.quantity;
+    const newQty = prevQty.plus(add.quantity);
+    if (newQty.lte(0)) {
+      return;
+    }
+
+    const weightedBuy = trade.buyPrice
+      .mul(prevQty)
+      .plus(add.avgPrice.mul(add.quantity))
+      .div(newQty);
+
+    trade.buyPrice = weightedBuy;
+    trade.quantity = newQty;
+    trade.investedQuote = trade.investedQuote.plus(add.investedQuote);
+    trade.stopLossPrice = trade.buyPrice.mul(
+      new Decimal(1).minus(this.config.stopLossPct.div(100))
+    );
+    trade.pyramidEntries += 1;
+    trade.lastPyramidAt = new Date().toISOString();
+
+    logger.info(
+      `${symbol} pyramid entry filled: total qty=${trade.quantity.toString()}, new avg=${trade.buyPrice.toString()}, invested=${trade.investedQuote.toString()}`
+    );
+  }
+
+  /**
+   * Force immediate protective exit for an active trade.
+   */
+  async forceProtectiveExit(symbol: MarketSymbol): Promise<void> {
+    await this.executeSell(symbol, 'slippage_guard');
   }
 
   /**
@@ -539,6 +782,17 @@ export class TradeManager {
    */
   getActiveTradesCount(): number {
     return this.activeTrades.size;
+  }
+
+  /**
+   * Total quote amount currently at risk across active positions.
+   */
+  getTotalActiveExposure(): Decimal {
+    let total = new Decimal(0);
+    for (const trade of this.activeTrades.values()) {
+      total = total.plus(trade.investedQuote);
+    }
+    return total;
   }
 
   /**

@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { TradeManager } from './manager.js';
 import { MexcAPI } from '../api/mexc.js';
-import type { TradingConfig, MarketSymbol } from '../types.js';
+import type { TradingConfig, StrategyConfig, MarketSymbol } from '../types.js';
 
 // Mock the API
 jest.mock('../api/mexc.js');
@@ -26,6 +26,7 @@ jest.mock('../utils/logger.js', () => ({
 describe('TradeManager - Critical Path Tests', () => {
   let mockApi: jest.Mocked<MexcAPI>;
   let config: TradingConfig;
+  let strategyConfig: StrategyConfig;
   let tradeManager: TradeManager;
 
   beforeEach(() => {
@@ -51,7 +52,55 @@ describe('TradeManager - Critical Path Tests', () => {
       quoteCurrency: 'USDT',
     };
 
-    tradeManager = new TradeManager(mockApi, config);
+    strategyConfig = {
+      enableNewListingTrigger: true,
+      enablePullbackTrigger: false,
+      enableV4EntryModel: true,
+      v4MinScore: new Decimal(65),
+      v4BenchmarkSymbol: 'BTCUSDT',
+      v4TrendLookbackCandles: 12,
+      v4TrendMinPct: new Decimal(0.6),
+      v4RelativeStrengthMinPct: new Decimal(0.2),
+      v4AtrLookbackCandles: 14,
+      v4AtrMinPct: new Decimal(0.25),
+      v4AtrMaxPct: new Decimal(6),
+      v4MaxSpreadBps: new Decimal(45),
+      v4MinTopDepthMultiplier: new Decimal(1.2),
+      minVolumeMultiplier: new Decimal(10),
+      maxConcurrentTrades: 3,
+      cooldownMinutes: 120,
+      maxHoldMinutes: 240,
+      maxAllowedSlippagePct: new Decimal(8),
+      reducedSizeNoTickerPct: new Decimal(40),
+      reducedSizeNoTickerCap: new Decimal(5),
+      dynamicSizingEnabled: true,
+      lowVolumeSizePct: new Decimal(50),
+      mediumVolumeSizePct: new Decimal(80),
+      highVolumeSizePct: new Decimal(100),
+      mediumVolumeThresholdMultiplier: new Decimal(3),
+      highVolumeThresholdMultiplier: new Decimal(8),
+      breakEvenActivationPct: new Decimal(8),
+      profitLockActivationPct: new Decimal(20),
+      profitLockTrailingPct: new Decimal(6),
+      aggressiveMode: true,
+      momentumLookbackMinutes: 3,
+      minMomentumPct: new Decimal(0.3),
+      scalpActivationPct: new Decimal(35),
+      scalpTrailingPct: new Decimal(2.5),
+      pyramidingEnabled: true,
+      maxPyramidEntries: 2,
+      pyramidTriggerPct: new Decimal(18),
+      pyramidSizePct: new Decimal(70),
+      minSecondsBetweenPyramids: 45,
+      pullbackScanMarketsPerCycle: 30,
+      pullbackLookbackCandles: 20,
+      pullbackMinImpulsePct: new Decimal(6),
+      pullbackMinRetracePct: new Decimal(2.5),
+      pullbackMaxRetracePct: new Decimal(18),
+      pullbackMinBouncePct: new Decimal(0.8),
+    };
+
+    tradeManager = new TradeManager(mockApi, config, strategyConfig);
   });
 
   describe('Stop-Loss Calculation', () => {
@@ -232,6 +281,45 @@ describe('TradeManager - Critical Path Tests', () => {
 
       expect(result).toBeNull();
       expect(mockApi.placeOrder).toHaveBeenCalledTimes(3);
+    });
+
+    it('should reject zero-fill buy response and retry', async () => {
+      mockApi.placeOrder
+        .mockResolvedValueOnce({
+          symbol: 'TESTUSDT',
+          orderId: '123',
+          executedQty: '0',
+          cummulativeQuoteQty: '0',
+          status: 'FILLED',
+          price: '0',
+          origQty: '0',
+          orderListId: 0,
+          type: 'MARKET',
+          side: 'BUY',
+          transactTime: Date.now(),
+        })
+        .mockResolvedValueOnce({
+          symbol: 'TESTUSDT',
+          orderId: '124',
+          executedQty: '10',
+          cummulativeQuoteQty: '100',
+          status: 'FILLED',
+          price: '10',
+          origQty: '10',
+          orderListId: 0,
+          type: 'MARKET',
+          side: 'BUY',
+          transactTime: Date.now(),
+        });
+
+      const result = await tradeManager.placeMarketBuy(
+        'TESTUSDT' as MarketSymbol,
+        new Decimal(10)
+      );
+
+      expect(result).not.toBeNull();
+      expect(mockApi.placeOrder).toHaveBeenCalledTimes(2);
+      expect(result?.avgPrice.toString()).toBe('10');
     });
   });
 
