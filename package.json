@@ -16,6 +16,7 @@
     "server": "tsx src/server/api.ts",
     "analyze": "tsx src/analysis/analyze-cli.ts",
     "analyze:batch": "tsx src/analysis/batch-analyze.ts",
+    "schedule": "tsx src/cli/schedule-listing.ts",
     "ui:dev": "cd ui && npm run dev",
     "ui:build": "cd ui && npm run build",
     "dev:all": "concurrently \"npm run dev\" \"npm run server\" \"npm run ui:dev\" --names \"BOT,API,UI\" --prefix-colors \"green,blue,magenta\""
