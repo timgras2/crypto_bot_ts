@@ -558,21 +558,21 @@ export class TradeManager {
           await this.tryPyramid(symbol, trade);
         }
 
-        // Triggered trailing stop (profit protection)
-        if (currentPrice.lt(trade.trailingStopPrice) && currentPrice.gt(trade.buyPrice)) {
-          logger.info(
-            `${symbol} triggered trailing stop at ${currentPrice.toString()} (profit: ${profitPct.toFixed(2)}%)`
-          );
-          await this.executeSell(symbol, 'trailing_stop');
-          break;
-        }
-
         // Triggered stop loss (loss protection)
         if (currentPrice.lt(trade.stopLossPrice)) {
           logger.warn(
             `${symbol} triggered stop loss at ${currentPrice.toString()} (loss: ${profitPct.toFixed(2)}%)`
           );
           await this.executeSell(symbol, 'stop_loss');
+          break;
+        }
+
+        // Triggered trailing stop (profit protection)
+        if (currentPrice.lt(trade.trailingStopPrice) && currentPrice.gt(trade.buyPrice)) {
+          logger.info(
+            `${symbol} triggered trailing stop at ${currentPrice.toString()} (P&L: ${profitPct.toFixed(2)}%)`
+          );
+          await this.executeSell(symbol, 'trailing_stop');
           break;
         }
 

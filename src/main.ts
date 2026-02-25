@@ -31,6 +31,7 @@ class TradingBot {
   private strategyEngine: StrategyEngine;
   private cooldownUntil = new Map<string, number>();
   private pullbackCursor = 0;
+  private recentListings = new Map<MarketSymbol, number>(); // symbol → expiry timestamp
 
   constructor(
     private readonly api: MexcAPI,
@@ -224,6 +225,13 @@ class TradingBot {
           );
         }
 
+        // Register new listings for priority pullback scanning (60 min window)
+        for (const market of newListings) {
+          const expiry = Date.now() + 60 * 60 * 1000;
+          this.recentListings.set(market, expiry);
+          logger.info(`${market} added to priority pullback scan queue for 60 minutes`);
+        }
+
         if (this.config.strategy.enablePullbackTrigger && currentMarkets.length > 0) {
           await this.scanPullbackTriggers(currentMarkets);
         }
@@ -260,7 +268,30 @@ class TradingBot {
   }
 
   private async scanPullbackTriggers(currentMarkets: string[]): Promise<void> {
-    const candidates = this.getPullbackCandidates(currentMarkets);
+    // Expire stale recent listings
+    const now = Date.now();
+    for (const [market, expiry] of this.recentListings) {
+      if (now > expiry) {
+        this.recentListings.delete(market);
+        logger.info(`${market} removed from priority pullback scan queue`);
+      }
+    }
+
+    // Priority candidates: recently detected listings checked every cycle
+    const priorityCandidates = Array.from(this.recentListings.keys()).filter((m) =>
+      currentMarkets.includes(m)
+    );
+
+    // Regular candidates from cursor rotation
+    const regularCandidates = this.getPullbackCandidates(currentMarkets);
+
+    // Deduplicate: priority first, then regular
+    const seen = new Set<string>(priorityCandidates);
+    const candidates = [
+      ...priorityCandidates,
+      ...regularCandidates.filter((m) => !seen.has(m)),
+    ];
+
     if (candidates.length === 0) {
       return;
     }
