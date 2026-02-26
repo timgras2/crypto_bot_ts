@@ -13,8 +13,20 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
     );
   }
 
+  const formatPrice = (value: string | number | undefined | null) => {
+    if (value === null || value === undefined || value === '') return 'N/A';
+    const parsed = parseFloat(String(value));
+    if (isNaN(parsed)) return 'N/A';
+    return parsed.toFixed(6);
+  };
+
   const calculateProfitLoss = (current: string, buy: string) => {
-    const profitPct = ((parseFloat(current) - parseFloat(buy)) / parseFloat(buy)) * 100;
+    const currentPrice = parseFloat(current);
+    const buyPrice = parseFloat(buy);
+    if (isNaN(currentPrice) || isNaN(buyPrice) || buyPrice === 0) {
+      return 0;
+    }
+    const profitPct = ((currentPrice - buyPrice) / buyPrice) * 100;
     return profitPct;
   };
 
@@ -29,6 +41,11 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
       return `${diffMins}m`;
     }
     return `${diffHours.toFixed(1)}h`;
+  };
+
+  const formatPyramids = (count?: number) => {
+    const pyramids = count ?? 0;
+    return pyramids > 0 ? `Yes (${pyramids})` : 'No';
   };
 
   return (
@@ -64,6 +81,9 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
                 Trailing Stop
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                Pyramids
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 Duration
               </th>
             </tr>
@@ -79,10 +99,10 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
                     {trade.market}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                    {parseFloat(trade.buyPrice).toFixed(6)}
+                    {formatPrice(trade.buyPrice)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white font-medium">
-                    {parseFloat(trade.currentPrice).toFixed(6)}
+                    {formatPrice(trade.currentPrice)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-bold">
                     <span className={isProfit ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
@@ -90,10 +110,13 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                    {parseFloat(trade.highestPrice).toFixed(6)}
+                    {formatPrice(trade.highestPrice)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                    {parseFloat(trade.trailingStopPrice).toFixed(6)}
+                    {formatPrice(trade.trailingStopPrice)}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                    {formatPyramids(trade.pyramidEntries)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {formatDuration(trade.startTime)}

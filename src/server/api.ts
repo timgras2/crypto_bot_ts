@@ -1,28 +1,79 @@
 import express from 'express';
 import cors from 'cors';
 import { loadJson } from '../utils/persistence.js';
-import { SerializedTradeState, CompletedTrade } from '../types.js';
+import { SerializedTradeState, CompletedTrade, TrackedListing } from '../types.js';
 import { calculateStats } from './stats.js';
 import { ListingScheduler } from '../scheduler/listing-scheduler.js';
+import { loadConfig } from '../config.js';
 import { logger } from '../utils/logger.js';
 
 const ACTIVE_TRADES_FILE = 'active_trades.json';
 const COMPLETED_TRADES_FILE = 'completed_trades.json';
+const TRACKED_LISTINGS_FILE = 'tracked_listings.json';
 
 const app = express();
 const PORT = parseInt(process.env.API_PORT || '3001', 10);
+const explicitAllowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
 
-// Initialize scheduler for API endpoints
-const scheduler = new ListingScheduler();
+function isPrivateIpv4(hostname: string): boolean {
+  const octets = hostname.split('.').map(Number);
+  if (octets.length !== 4 || octets.some(octet => Number.isNaN(octet) || octet < 0 || octet > 255)) {
+    return false;
+  }
+
+  const first = octets[0];
+  const second = octets[1];
+  if (first === undefined || second === undefined) {
+    return false;
+  }
+
+  return (
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  );
+}
+
+function isAllowedOrigin(origin: string): boolean {
+  if (explicitAllowedOrigins.includes(origin)) {
+    return true;
+  }
+
+  try {
+    const { hostname, protocol } = new URL(origin);
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      return false;
+    }
+
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || isPrivateIpv4(hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Load config and initialize scheduler for API endpoints
+const config = loadConfig();
+const scheduler = new ListingScheduler(config.scheduler);
 scheduler.initialize().catch(error => {
   logger.error(`Failed to initialize scheduler: ${String(error)}`);
 });
 
 // Middleware
 app.use(cors({
-  origin: ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175'],
+  origin: (origin, callback) => {
+    // Requests from non-browser clients (no Origin header) should be allowed.
+    if (!origin || isAllowedOrigin(origin)) {
+      callback(null, true);
+      return;
+    }
+
+    callback(new Error(`CORS blocked origin: ${origin}`));
+  },
   credentials: true
-})); // Allow Vite dev server on various ports
+}));
 app.use(express.json());
 
 /**
@@ -96,6 +147,33 @@ app.get('/api/stats', async (_req, res) => {
     res.status(500).json({
       success: false,
       error: 'Failed to calculate statistics',
+    });
+  }
+});
+
+/**
+ * GET /api/listings/tracked
+ * Returns all tracked listings
+ */
+app.get('/api/listings/tracked', async (_req, res) => {
+  try {
+    const trackedListings = await loadJson<TrackedListing[]>(TRACKED_LISTINGS_FILE, []);
+
+    // Sort by trackedAt descending (most recent first)
+    trackedListings.sort((a, b) => {
+      return new Date(b.trackedAt).getTime() - new Date(a.trackedAt).getTime();
+    });
+
+    res.json({
+      success: true,
+      data: trackedListings,
+      count: trackedListings.length,
+    });
+  } catch (error) {
+    logger.error(`Error fetching tracked listings: ${String(error)}`);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch tracked listings',
     });
   }
 });

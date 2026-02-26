@@ -4,6 +4,7 @@ import { CompletedTradesTable } from './CompletedTradesTable';
 import { useActiveTrades } from '../hooks/useActiveTrades';
 import { useCompletedTrades } from '../hooks/useCompletedTrades';
 import { useStats } from '../hooks/useStats';
+import TrackedListingsTable from './TrackedListingsTable';
 
 export function Dashboard() {
   const { trades: activeTrades, loading: activeLoading, error: activeError, lastUpdate } = useActiveTrades();
@@ -94,6 +95,11 @@ export function Dashboard() {
             subtitle={`Avg P&L: ${stats?.avgProfitLossPct || '0.00'}%`}
             trend="neutral"
           />
+        </div>
+
+        {/* Tracked Listings */}
+        <div className="mb-8">
+          <TrackedListingsTable />
         </div>
 
         {/* Active Trades */}

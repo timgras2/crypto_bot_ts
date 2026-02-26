@@ -478,7 +478,10 @@ describe('ListingScheduler', () => {
     });
 
     it('should not execute listings without trade executor registered', async () => {
-      const newScheduler = new ListingScheduler();
+      const newScheduler = new ListingScheduler({
+        maxWaitAfterListing: 180,
+        retryInterval: 100,
+      });
       const futureTime = new Date(Date.now() + 1000);
 
       // Load with pending listing

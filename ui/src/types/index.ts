@@ -3,11 +3,12 @@ export type SerializedTradeState = {
   market: string;
   buyPrice: string;
   quantity: string;
-  investedQuote?: string; // Optional for backward compatibility with old trades
+  investedQuote?: string;
   currentPrice: string;
   highestPrice: string;
   trailingStopPrice: string;
   stopLossPrice: string;
+  pyramidEntries?: number;
   startTime: string;
   lastUpdate: string;
 }
@@ -17,7 +18,7 @@ export type CompletedTrade = SerializedTradeState & {
   sellTime: string;
   profitLossPct: string;
   profitLossQuote: string;
-  triggerReason: 'stop_loss' | 'trailing_stop' | 'manual';
+  triggerReason: 'stop_loss' | 'trailing_stop' | 'manual' | 'max_hold' | 'slippage_guard';
   durationHours: string;
 }
 
@@ -57,3 +58,14 @@ export interface ScheduledListing {
   createdAt: string;
   tradedAt?: string;
 }
+
+export type TrackedListing = {
+  symbol: string;
+  trackingDuration: number;
+  highPrice: string;
+  lowPrice: string;
+  startPrice: string;
+  endPrice: string;
+  percentageChange: string;
+  trackedAt: string;
+};

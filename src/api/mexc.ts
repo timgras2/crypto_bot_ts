@@ -1,6 +1,15 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 import crypto from 'crypto';
-import { MexcConfig, ExchangeInfo, TickerResponse, OrderRequest, OrderResponse } from '../types.js';
+import {
+  MexcConfig,
+  ExchangeInfo,
+  TickerResponse,
+  OrderRequest,
+  OrderResponse,
+  KlineData,
+  KlineInterval,
+  OrderBookSnapshot,
+} from '../types.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -146,7 +155,6 @@ export class MexcAPI {
         logger.error(`MEXC API error: ${error.message}`, {
           endpoint,
           status: error.response?.status,
-          data: error.response?.data,
         });
       } else {
         logger.error(`Unexpected error: ${String(error)}`);
@@ -226,47 +234,14 @@ export class MexcAPI {
   }
 
   /**
-   * Get klines (candlestick) data for a symbol
-   * @param symbol - Trading pair symbol
-   * @param interval - Kline interval (1m, 5m, 15m, 30m, 1h, 4h, 1d, etc.)
-   * @param limit - Number of klines to return (max 1000, default 500)
-   * @param startTime - Optional start time in milliseconds
-   * @param endTime - Optional end time in milliseconds
+   * Get order book snapshot for spread/depth quality checks.
    */
-  async getKlines(
-    symbol: string,
-    interval: string = '1m',
-    limit: number = 500,
-    startTime?: number,
-    endTime?: number
-  ): Promise<Array<[number, string, string, string, string, string, number, string]> | null> {
-    const params: Record<string, string | number> = {
+  async getOrderBook(symbol: string, limit: number = 20): Promise<OrderBookSnapshot | null> {
+    const safeLimit = Math.max(5, Math.min(100, limit));
+    return this.request<OrderBookSnapshot>('GET', '/api/v3/depth', {
       symbol,
-      interval,
-      limit,
-    };
-
-    if (startTime) params.startTime = startTime;
-    if (endTime) params.endTime = endTime;
-
-    // DEBUG: Log what we're sending
-    console.log(`🔍 getKlines params:`, params);
-
-    const result = await this.request<Array<[number, string, string, string, string, string, number, string]>>(
-      'GET',
-      '/api/v3/klines',
-      params
-    );
-
-    // DEBUG: Log what we received
-    if (result && result.length > 0) {
-      const firstCandle = result[0];
-      if (firstCandle) {
-        logger.debug(`getKlines response: ${result.length} candles, first timestamp=${firstCandle[0]} (${new Date(firstCandle[0]).toISOString()})`);
-      }
-    }
-
-    return result;
+      limit: safeLimit,
+    });
   }
 
   /**
@@ -327,7 +302,7 @@ export class MexcAPI {
     }>('GET', '/api/v3/account', {}, true);
 
     if (!account) {
-      logger.error(`Failed to fetch account info for balance lookup`);
+      logger.error('Failed to fetch account info for balance lookup');
       return null;
     }
 
@@ -342,22 +317,53 @@ export class MexcAPI {
   }
 
   /**
+   * Get kline/candlestick data for a symbol
+   * @param symbol - Trading pair symbol (e.g., "BTCUSDT")
+   * @param interval - Kline interval (e.g., "1m", "5m", "15m", "1h", "1d")
+   * @param startTime - Start time in milliseconds (optional)
+   * @param endTime - End time in milliseconds (optional)
+   * @param limit - Number of klines to return (default 500, max 1000)
+   */
+  async getKlines(
+    symbol: string,
+    interval: KlineInterval,
+    startTime?: number,
+    endTime?: number,
+    limit = 500
+  ): Promise<KlineData[] | null> {
+    const params: Record<string, string | number | undefined> = {
+      symbol,
+      interval,
+      startTime,
+      endTime,
+      limit,
+    };
+
+    return this.request<KlineData[]>('GET', '/api/v3/klines', params);
+  }
+
+  /**
    * Get trade history for a symbol
    */
-  async getMyTrades(symbol: string, limit: number = 500): Promise<Array<{
-    symbol: string;
-    id: string;
-    orderId: string;
-    price: string;
-    qty: string;
-    quoteQty: string;
-    commission: string;
-    commissionAsset: string;
-    time: number;
-    isBuyer: boolean;
-    isMaker: boolean;
-    isBestMatch: boolean;
-  }> | null> {
+  async getMyTrades(
+    symbol: string,
+    limit: number = 500
+  ): Promise<
+    Array<{
+      symbol: string;
+      id: string;
+      orderId: string;
+      price: string;
+      qty: string;
+      quoteQty: string;
+      commission: string;
+      commissionAsset: string;
+      time: number;
+      isBuyer: boolean;
+      isMaker: boolean;
+      isBestMatch: boolean;
+    }> | null
+  > {
     return this.request('GET', '/api/v3/myTrades', { symbol, limit }, true);
   }
 
