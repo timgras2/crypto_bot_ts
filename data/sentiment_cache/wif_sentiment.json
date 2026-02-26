@@ -1,0 +1,51 @@
+{
+  "raw_posts": [
+    {
+      "text": "Coinbase App \"This item is not compatible with your device\" in Play Store Update: After a second round of updates on the Pixel 10 Pro XL, the Google Play has seemingly changed its mind about compatibility.  \n\\---  \nI just got a new Pixel 10 Pro XL can I cannot install the Coinbase app. The app does not come up in search on the device, and if I visit [https://play.google.com/store/apps/details?id=com.coinbase.android&hl=en\\_US](https://play.google.com/store/apps/details?id=com.coinbase.android&hl=en_US) in a browser, the new phone is grayed out with a message that says \"This item is not compatible with your device\".\n\nI doubt that Coinbase doesn't work with the Pixel 10 Pro XL, so I presume there's some sort of device authentication that I need to do. I've searched for instructions, but everything that I've found seems to be related to people having new phone numbers and other situations.\n\nI still have my old Pixel 8 Pro, can can use it on WiFi.",
+      "author": "txtad",
+      "timestamp": "2025-09-04T22:09:40+00:00",
+      "source": "reddit_r_coinbase_hot",
+      "url": "https://reddit.com/r/CoinBase/comments/1n8ns4k/coinbase_app_this_item_is_not_compatible_with/",
+      "score": 0,
+      "num_comments": 1,
+      "id": "1n8ns4k",
+      "subreddit": "coinbase",
+      "hash": "ea8b1e7504350d8831675b725a43b792",
+      "cached_at": "2025-09-05T19:50:58.831134+00:00"
+    }
+  ],
+  "last_updated": "2025-09-05T19:50:58.840102+00:00",
+  "symbol": "WIF",
+  "sentiment_results": [
+    {
+      "symbol": "WIF",
+      "timestamp": "2025-09-05T19:50:58.837410+00:00",
+      "aggregated_sentiment": 0.2523,
+      "confidence": 0.62615,
+      "total_posts": 1,
+      "processed_posts": 1,
+      "filtered_spam": 0,
+      "sentiment_distribution": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0
+      },
+      "sentiment_strength": "weak",
+      "pump_detected": false,
+      "pump_score": 0.0,
+      "mention_count": 1,
+      "source_breakdown": {
+        "reddit": {
+          "count": 1,
+          "avg_sentiment": 0.2523
+        }
+      },
+      "collection_results": {
+        "discord": 0,
+        "telegram": 0,
+        "reddit": 1
+      },
+      "data_freshness_hours": 1
+    }
+  ]
+}

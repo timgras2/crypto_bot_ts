@@ -4,7 +4,13 @@
       "Bash(python -m pytest tests/ -v)",
       "Bash(git config:*)",
       "Bash(git add:*)",
-      "Bash(git mv:*)"
+      "Bash(git mv:*)",
+      "Bash(git stash:*)",
+      "WebFetch(domain:github.com)",
+      "Read(//c/Users/tgra/OneDrive - Superp Technology Consultants B.V/Prive/AI/Claude Code/crypto-bot-ts/**)",
+      "Bash(npm install)",
+      "Bash(git init:*)",
+      "Bash(python -m pytest tests/test_market_utils.py -v)"
     ],
     "deny": []
   }

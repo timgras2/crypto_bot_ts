@@ -1,0 +1,51 @@
+📊 DIP BUY STRATEGY SIMULATION RESULTS
+============================================================
+
+🕐 SIMULATION PERIOD:
+   Start: 2024-01-01T09:00:00
+   End: 2024-01-01T11:00:00
+   Speed: 60x real-time
+   Runtime: 0.2 seconds
+
+💰 FINANCIAL PERFORMANCE:
+   Initial Balance: €100.00
+   Final P&L: €+899.83
+   Return: +899.8%
+
+📈 TRADING ACTIVITY:
+   Total Trades: 1
+   Successful Dip Rebuys: 0
+   Assets Traded: TEST-EUR
+
+🎯 DIP BUYING EFFECTIVENESS:
+   Dip Opportunities: 0
+   Successful Rebuys: 0
+
+📋 DETAILED TRADE ANALYSIS
+============================================================
+
+🏷️  TEST-EUR
+   Initial Buy: €1.087976
+   Final Price: €1.087976
+   P&L: +0.0%
+   Duration: position_open
+   Outcome: OPEN
+   Dip Rebuys: None
+
+🔍 PERFORMANCE METRICS:
+==============================
+total_return_pct: 899.83
+total_trades: 1
+avg_buy_amount: 5.00
+avg_sell_amount: 0
+trading_duration_hours: 0.00
+trades_per_hour: 0
+rebuy_success_rate: 0
+successful_rebuys: 0
+capital_efficiency: 899.83
+
+💡 RECOMMENDATIONS:
+====================
+✅ Strategy shows strong performance - consider increasing position sizes
+🎯 Low dip rebuy success rate - consider adjusting dip thresholds
+🐌 Low trading activity - consider more aggressive parameters

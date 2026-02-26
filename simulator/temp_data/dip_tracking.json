@@ -1,0 +1,32 @@
+{
+  "PUMP-EUR": {
+    "sell_price": "0.00004401636475522803876418845609",
+    "sell_timestamp": "2025-08-31T15:29:25.351600",
+    "trigger_reason": "trailing_stop",
+    "monitoring_expires": "2025-09-02T15:29:25.351600",
+    "completed_rebuys": [],
+    "levels": {},
+    "next_asset_cooldown": null,
+    "created_at": "2025-08-31T15:29:25.351961"
+  },
+  "DOGE-EUR": {
+    "sell_price": "0.07831546181957119877695670696",
+    "sell_timestamp": "2025-08-31T15:29:25.342126",
+    "trigger_reason": "trailing_stop",
+    "monitoring_expires": "2025-09-02T15:29:25.342126",
+    "completed_rebuys": [],
+    "levels": {},
+    "next_asset_cooldown": null,
+    "created_at": "2025-08-31T15:29:25.344290"
+  },
+  "ADA-EUR": {
+    "sell_price": "0.4885050218435050366607965823",
+    "sell_timestamp": "2025-08-31T15:29:25.355235",
+    "trigger_reason": "trailing_stop",
+    "monitoring_expires": "2025-09-02T15:29:25.355235",
+    "completed_rebuys": [],
+    "levels": {},
+    "next_asset_cooldown": null,
+    "created_at": "2025-08-31T15:29:25.355816"
+  }
+}

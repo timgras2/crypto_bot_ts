@@ -1,0 +1,51 @@
+{
+  "raw_posts": [
+    {
+      "text": "Zero-Fee Perpetuals and RWA Markets: The Case for  Avantis ($AVNT) Avantis ($AVNT) has become one of the more notable Base-native projects to watch after its recent launch and multi-exchange listings and others. At its core, Avantis is a perpetuals DEX, but it stands out for two reasons.\n\nThe first is its zero-fee perpetuals model, where fees are only charged if trades are profitable. That’s a departure from the way most DEXs and CEXs operate, and it raises interesting questions about sustainability and liquidity incentives. The second is its focus on real-world asset (RWA) markets. Beyond crypto, Avantis is offering synthetic exposure to commodities, forex, and equities—with leverage that rivals centralized platforms (500× for crypto and 1000× for forex).\n\nBacking from Pantera and Coinbase Ventures, along with billions in early trading volume, suggest that Avantis is aiming to position itself as infrastructure rather than just another altcoin. While launch events such as the PoolX where users stake ETH on Bitget are helping to drive initial liquidity and adoption.\n\nThe question for altcoin traders is whether $AVNT can sustain momentum beyond the listings, or if its unique design choices truly give it an edge in the long run.\n\n[https://coinmarketcap.com/currencies/avantis/](https://coinmarketcap.com/currencies/avantis/)",
+      "author": "Bitter-Entrance1126",
+      "timestamp": "2025-09-12T17:22:41+00:00",
+      "source": "reddit_r_altcoin",
+      "url": "https://reddit.com/r/altcoin/comments/1nf97a0/zerofee_perpetuals_and_rwa_markets_the_case_for/",
+      "score": 1,
+      "num_comments": 0,
+      "id": "1nf97a0",
+      "subreddit": "altcoin",
+      "hash": "1a5e2ef9b60297d757ef704955486949",
+      "cached_at": "2025-09-12T19:48:24.417308+00:00"
+    }
+  ],
+  "last_updated": "2025-09-12T19:48:24.582031+00:00",
+  "symbol": "AVNT",
+  "sentiment_results": [
+    {
+      "symbol": "AVNT",
+      "timestamp": "2025-09-12T19:48:24.569423+00:00",
+      "aggregated_sentiment": 0.9595,
+      "confidence": 0.97975,
+      "total_posts": 1,
+      "processed_posts": 1,
+      "filtered_spam": 0,
+      "sentiment_distribution": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0
+      },
+      "sentiment_strength": "very_strong",
+      "pump_detected": false,
+      "pump_score": 0.0,
+      "mention_count": 1,
+      "source_breakdown": {
+        "reddit": {
+          "count": 1,
+          "avg_sentiment": 0.9595
+        }
+      },
+      "collection_results": {
+        "discord": 0,
+        "telegram": 0,
+        "reddit": 1
+      },
+      "data_freshness_hours": 1
+    }
+  ]
+}

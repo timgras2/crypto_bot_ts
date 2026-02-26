@@ -1,0 +1,37 @@
+{
+  "raw_posts": [],
+  "last_updated": "2025-09-05T19:50:02.918228+00:00",
+  "symbol": "BONK",
+  "sentiment_results": [
+    {
+      "symbol": "BONK",
+      "timestamp": "2025-09-05T19:50:02.916664+00:00",
+      "aggregated_sentiment": 0.2023,
+      "confidence": 0.60115,
+      "total_posts": 1,
+      "processed_posts": 1,
+      "filtered_spam": 0,
+      "sentiment_distribution": {
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0
+      },
+      "sentiment_strength": "weak",
+      "pump_detected": false,
+      "pump_score": 0.0,
+      "mention_count": 1,
+      "source_breakdown": {
+        "telegram": {
+          "count": 1,
+          "avg_sentiment": 0.2023
+        }
+      },
+      "collection_results": {
+        "discord": 0,
+        "telegram": 1,
+        "reddit": 0
+      },
+      "data_freshness_hours": 1
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "config": {
+    "start_time": "2024-01-01T09:00:00",
+    "end_time": "2024-01-07T17:00:00",
+    "initial_balance_eur": 1000.0,
+    "max_trade_amount": 10.0,
+    "simulation_speed": 1440.0,
+    "assets_to_simulate": [
+      "PUMP-EUR",
+      "DOGE-EUR",
+      "ADA-EUR"
+    ],
+    "dip_buy_enabled": true,
+    "dip_levels": [
+      {
+        "threshold_pct": 10.0,
+        "capital_allocation": 0.4
+      },
+      {
+        "threshold_pct": 20.0,
+        "capital_allocation": 0.35
+      },
+      {
+        "threshold_pct": 35.0,
+        "capital_allocation": 0.25
+      }
+    ]
+  },
+  "results": {
+    "duration_seconds": 1.258952,
+    "total_trades": 6,
+    "successful_dip_rebuys": 0,
+    "total_profit_loss_eur": -3.1135453836989613,
+    "profit_loss_pct": -0.3113545383698961,
+    "final_portfolio": {
+      "EUR": 996.8864546163011
+    },
+    "dip_buy_effectiveness": {
+      "total_dip_opportunities": 3,
+      "successful_dip_rebuys": 0,
+      "rebuys_by_level": {},
+      "avg_rebuy_amount": 0
+    }
+  },
+  "trade_events": [
+    {
+      "timestamp": "2024-01-01T09:00:00",
+      "event_type": "initial_buy",
+      "market": "PUMP-EUR",
+      "price": 4.909146534696552e-05,
+      "amount_eur": 10.0,
+      "trigger_reason": "new_listing_simulation",
+      "dip_level": null
+    },
+    {
+      "timestamp": "2024-01-01T09:00:00",
+      "event_type": "initial_buy",
+      "market": "DOGE-EUR",
+      "price": 0.08727342284097865,
+      "amount_eur": 10.0,
+      "trigger_reason": "new_listing_simulation",
+      "dip_level": null
+    },
+    {
+      "timestamp": "2024-01-01T09:00:00",
+      "event_type": "initial_buy",
+      "market": "ADA-EUR",
+      "price": 0.545009148961996,
+      "amount_eur": 10.0,
+      "trigger_reason": "new_listing_simulation",
+      "dip_level": null
+    },
+    {
+      "timestamp": "2024-01-01T13:45:00",
+      "event_type": "trailing_stop_sell",
+      "market": "PUMP-EUR",
+      "price": 4.395293489224363e-05,
+      "amount_eur": 8.953274175377715,
+      "trigger_reason": "trailing_stop",
+      "dip_level": null
+    },
+    {
+      "timestamp": "2024-01-01T13:45:00",
+      "event_type": "trailing_stop_sell",
+      "market": "DOGE-EUR",
+      "price": 0.0782338201928839,
+      "amount_eur": 8.964220451790247,
+      "trigger_reason": "trailing_stop",
+      "dip_level": null
+    },
+    {
+      "timestamp": "2024-01-01T13:45:00",
+      "event_type": "trailing_stop_sell",
+      "market": "ADA-EUR",
+      "price": 0.48881652507516116,
+      "amount_eur": 8.968959989133078,
+      "trigger_reason": "trailing_stop",
+      "dip_level": null
+    }
+  ]
+}
