@@ -288,6 +288,35 @@ export class MexcAPI {
   }
 
   /**
+   * Get balance for a specific asset
+   * @param asset - Asset symbol (e.g., 'BTC', 'NPC', 'NAKA')
+   * @returns Available balance as string, or null if not found
+   */
+  async getAccountBalance(asset: string): Promise<string | null> {
+    const account = await this.request<{
+      balances: Array<{
+        asset: string;
+        free: string;
+        locked: string;
+      }>;
+    }>('GET', '/api/v3/account', {}, true);
+
+    if (!account) {
+      logger.error('Failed to fetch account info for balance lookup');
+      return null;
+    }
+
+    const balance = account.balances.find((b) => b.asset === asset);
+    if (!balance) {
+      logger.warn(`Asset ${asset} not found in account balances`);
+      return null;
+    }
+
+    logger.debug(`Balance for ${asset}: free=${balance.free}, locked=${balance.locked}`);
+    return balance.free;
+  }
+
+  /**
    * Get kline/candlestick data for a symbol
    * @param symbol - Trading pair symbol (e.g., "BTCUSDT")
    * @param interval - Kline interval (e.g., "1m", "5m", "15m", "1h", "1d")
@@ -311,6 +340,31 @@ export class MexcAPI {
     };
 
     return this.request<KlineData[]>('GET', '/api/v3/klines', params);
+  }
+
+  /**
+   * Get trade history for a symbol
+   */
+  async getMyTrades(
+    symbol: string,
+    limit: number = 500
+  ): Promise<
+    Array<{
+      symbol: string;
+      id: string;
+      orderId: string;
+      price: string;
+      qty: string;
+      quoteQty: string;
+      commission: string;
+      commissionAsset: string;
+      time: number;
+      isBuyer: boolean;
+      isMaker: boolean;
+      isBestMatch: boolean;
+    }> | null
+  > {
+    return this.request('GET', '/api/v3/myTrades', { symbol, limit }, true);
   }
 
   /**

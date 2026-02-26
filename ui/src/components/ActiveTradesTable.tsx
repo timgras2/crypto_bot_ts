@@ -43,6 +43,11 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
     return `${diffHours.toFixed(1)}h`;
   };
 
+  const formatPyramids = (count?: number) => {
+    const pyramids = count ?? 0;
+    return pyramids > 0 ? `Yes (${pyramids})` : 'No';
+  };
+
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 overflow-hidden">
       <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -76,6 +81,9 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
                 Trailing Stop
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                Pyramids
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 Duration
               </th>
             </tr>
@@ -106,6 +114,9 @@ export function ActiveTradesTable({ trades }: ActiveTradesTableProps) {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {formatPrice(trade.trailingStopPrice)}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                    {formatPyramids(trade.pyramidEntries)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {formatDuration(trade.startTime)}

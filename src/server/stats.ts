@@ -44,7 +44,14 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
       const profitLossQuote = new Decimal(trade.profitLossQuote);
       const profitLossPct = new Decimal(trade.profitLossPct);
       const duration = new Decimal(trade.durationHours);
-      return profitLossQuote.isFinite() && profitLossPct.isFinite() && duration.isFinite();
+      const investedQuote = new Decimal(trade.investedQuote);
+      return (
+        profitLossQuote.isFinite() &&
+        profitLossPct.isFinite() &&
+        duration.isFinite() &&
+        investedQuote.isFinite() &&
+        investedQuote.gt(0)
+      );
     } catch {
       return false;
     }
@@ -66,7 +73,8 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
   }
 
   let totalProfitLossUsdt = new Decimal(0);
-  let totalProfitLossPct = new Decimal(0);
+  let sumProfitLossPct = new Decimal(0);
+  let totalInvestedQuote = new Decimal(0);
   let totalDurationHours = new Decimal(0);
   let profitableCount = 0;
   let losingCount = 0;
@@ -77,10 +85,12 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
   for (const trade of validTrades) {
     const profitLossQuote = new Decimal(trade.profitLossQuote);
     const profitLossPct = new Decimal(trade.profitLossPct);
+    const investedQuote = new Decimal(trade.investedQuote);
     const duration = new Decimal(trade.durationHours);
 
     totalProfitLossUsdt = totalProfitLossUsdt.plus(profitLossQuote);
-    totalProfitLossPct = totalProfitLossPct.plus(profitLossPct);
+    sumProfitLossPct = sumProfitLossPct.plus(profitLossPct);
+    totalInvestedQuote = totalInvestedQuote.plus(investedQuote);
     totalDurationHours = totalDurationHours.plus(duration);
 
     if (profitLossPct.gt(0)) {
@@ -102,7 +112,10 @@ export function calculateStats(completedTrades: CompletedTrade[]): TradingStats 
 
   const totalTrades = validTrades.length;
   const winRate = totalTrades > 0 ? (profitableCount / totalTrades) * 100 : 0;
-  const avgProfitLossPct = totalProfitLossPct.div(totalTrades);
+  const avgProfitLossPct = sumProfitLossPct.div(totalTrades);
+  const totalProfitLossPct = totalInvestedQuote.gt(0)
+    ? totalProfitLossUsdt.div(totalInvestedQuote).mul(100)
+    : new Decimal(0);
   const avgDurationHours = totalDurationHours.div(totalTrades);
 
   return {

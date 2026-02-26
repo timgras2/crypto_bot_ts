@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { SerializedTradeState, ApiResponse } from '../types';
 
-const API_BASE_URL = 'http://localhost:3001';
+const API_BASE_URL = `http://${window.location.hostname}:3001`;
 const POLL_INTERVAL = 3000; // 3 seconds
 
 export function useActiveTrades() {

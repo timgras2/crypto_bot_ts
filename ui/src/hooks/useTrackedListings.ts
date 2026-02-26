@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import type { TrackedListing, ApiResponse } from '../types';
 
+const API_BASE_URL = `http://${window.location.hostname}:3001`;
+
 export function useTrackedListings() {
   const [listings, setListings] = useState<TrackedListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -9,7 +11,7 @@ export function useTrackedListings() {
   const fetchTrackedListings = async () => {
     try {
       setError(null);
-      const response = await fetch('http://localhost:3001/api/listings/tracked');
+      const response = await fetch(`${API_BASE_URL}/api/listings/tracked`);
       const result: ApiResponse<TrackedListing[]> = await response.json();
       
       if (result.success && result.data) {

@@ -40,6 +40,11 @@ export function CompletedTradesTable({ trades }: CompletedTradesTableProps) {
     }
   };
 
+  const formatPyramids = (count?: number) => {
+    const pyramids = count ?? 0;
+    return pyramids > 0 ? `Yes (${pyramids})` : 'No';
+  };
+
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 overflow-hidden">
       <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -73,6 +78,9 @@ export function CompletedTradesTable({ trades }: CompletedTradesTableProps) {
                 Duration
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                Pyramids
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 Trigger
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -84,6 +92,9 @@ export function CompletedTradesTable({ trades }: CompletedTradesTableProps) {
             {recentTrades.map((trade, index) => {
               const profitLoss = parseFloat(trade.profitLossPct);
               const isProfit = profitLoss > 0;
+              const invested = trade.investedQuote
+                ? parseFloat(trade.investedQuote)
+                : parseFloat(trade.buyPrice) * parseFloat(trade.quantity);
 
               return (
                 <tr key={`${trade.market}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
@@ -97,7 +108,7 @@ export function CompletedTradesTable({ trades }: CompletedTradesTableProps) {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                    {isNaN(parseFloat(trade.investedQuote)) ? 'N/A' : parseFloat(trade.investedQuote).toFixed(2)}
+                    {isNaN(invested) ? 'N/A' : invested.toFixed(2)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-bold">
                     <span className={isProfit ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
@@ -111,6 +122,9 @@ export function CompletedTradesTable({ trades }: CompletedTradesTableProps) {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {trade.durationHours}h
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                    {formatPyramids(trade.pyramidEntries)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className={`px-2 py-1 text-xs font-medium rounded-full ${getTriggerBadgeColor(trade.triggerReason)}`}>

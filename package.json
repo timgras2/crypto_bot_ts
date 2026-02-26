@@ -5,7 +5,7 @@
   "main": "dist/main.js",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch --ignore data/** --ignore logs/** src/main.ts",
     "build": "tsc",
     "start": "node dist/main.js",
     "test": "jest",

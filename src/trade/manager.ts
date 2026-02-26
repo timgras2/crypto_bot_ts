@@ -304,6 +304,10 @@ export class TradeManager {
     } else {
       // Round quantity to the correct decimal places
       roundedQuantity = quantity.toDecimalPlaces(precision, Decimal.ROUND_DOWN);
+      if (roundedQuantity.isZero()) {
+        logger.error(`Rounded quantity is zero for ${symbol}, balance too small to sell`);
+        return null;
+      }
       logger.info(
         `Selling ${symbol}: quantity ${quantity.toString()} rounded to ${roundedQuantity.toString()} (precision: ${precision})`
       );
@@ -612,7 +616,54 @@ export class TradeManager {
       return;
     }
 
-    const sellPrice = await this.placeMarketSell(symbol, trade.quantity);
+    // Extract base asset from symbol (e.g., NPCUSDT -> NPC)
+    const exchangeInfo = await this.api.getExchangeInfo();
+    if (!exchangeInfo) {
+      logger.error(`Cannot fetch exchange info for ${symbol}`);
+      return;
+    }
+
+    const symbolInfo = exchangeInfo.symbols.find((s) => s.symbol === symbol);
+    if (!symbolInfo) {
+      logger.error(`Symbol ${symbol} not found in exchange info`);
+      return;
+    }
+
+    const baseAsset = symbolInfo.baseAsset;
+
+    // Fetch actual account balance to avoid "Oversold" errors
+    const actualBalanceStr = await this.api.getAccountBalance(baseAsset);
+    if (!actualBalanceStr) {
+      logger.warn(
+        `Cannot fetch balance for ${baseAsset} (asset not found or zero balance). Trade may have already been sold.`
+      );
+
+      // If balance is zero/not found, assume trade already sold and clean up
+      logger.info(`Removing ${symbol} from active trades (no balance to sell)`);
+      this.activeTrades.delete(symbol);
+      this.monitoringTasks.get(symbol)?.abort();
+      this.monitoringTasks.delete(symbol);
+      await this.saveActiveTrades();
+      return;
+    }
+
+    const actualBalance = new Decimal(actualBalanceStr);
+
+    // Check if balance is essentially zero (dust)
+    if (actualBalance.lessThan('0.00000001')) {
+      logger.info(`Balance for ${baseAsset} is dust (${actualBalance.toString()}), cleaning up trade`);
+      this.activeTrades.delete(symbol);
+      this.monitoringTasks.get(symbol)?.abort();
+      this.monitoringTasks.delete(symbol);
+      await this.saveActiveTrades();
+      return;
+    }
+
+    // Apply safety margin to account for fees, dust, and rounding
+    const safetyMargin = new Decimal('0.98');
+    const safeQuantity = actualBalance.mul(safetyMargin);
+
+    const sellPrice = await this.placeMarketSell(symbol, safeQuantity);
     if (!sellPrice) {
       logger.error(`Failed to execute sell for ${symbol}`);
       return;

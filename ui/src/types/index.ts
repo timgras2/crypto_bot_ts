@@ -3,11 +3,12 @@ export type SerializedTradeState = {
   market: string;
   buyPrice: string;
   quantity: string;
-  investedQuote: string;
+  investedQuote?: string;
   currentPrice: string;
   highestPrice: string;
   trailingStopPrice: string;
   stopLossPrice: string;
+  pyramidEntries?: number;
   startTime: string;
   lastUpdate: string;
 }

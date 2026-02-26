@@ -39,6 +39,7 @@ describe('calculateStats', () => {
     expect(stats.profitableTrades).toBe(1);
     expect(stats.losingTrades).toBe(1);
     expect(stats.totalProfitLossUsdt).toBe('0.5000');
+    expect(stats.totalProfitLossPct).toBe('2.50');
     expect(stats.bestTrade?.symbol).toBe('WINUSDT');
     expect(stats.worstTrade?.symbol).toBe('LOSSUSDT');
   });
@@ -53,6 +54,18 @@ describe('calculateStats', () => {
     expect(stats.profitableTrades).toBe(1);
     expect(stats.losingTrades).toBe(0);
     expect(stats.totalProfitLossUsdt).toBe('0.2500');
+    expect(stats.totalProfitLossPct).toBe('2.50');
     expect(stats.bestTrade?.symbol).toBe('GOODUSDT');
+  });
+
+  it('uses weighted return for total P&L percent', () => {
+    const stats = calculateStats([
+      makeTrade({ market: 'BIGLOSS', investedQuote: '100', profitLossPct: '-10', profitLossQuote: '-10' }),
+      makeTrade({ market: 'SMALLWIN', investedQuote: '10', profitLossPct: '50', profitLossQuote: '5' }),
+    ]);
+
+    expect(stats.totalProfitLossUsdt).toBe('-5.0000');
+    expect(stats.totalProfitLossPct).toBe('-4.55');
+    expect(stats.avgProfitLossPct).toBe('20.00');
   });
 });

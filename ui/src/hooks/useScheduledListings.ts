@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import type { ScheduledListing, ApiResponse } from '../types';
 
+const API_BASE_URL = `http://${window.location.hostname}:3001`;
+
 export function useScheduledListings() {
   const [listings, setListings] = useState<ScheduledListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -9,7 +11,7 @@ export function useScheduledListings() {
   const fetchListings = async () => {
     try {
       setError(null);
-      const response = await fetch('http://localhost:3001/api/schedule/listings');
+      const response = await fetch(`${API_BASE_URL}/api/schedule/listings`);
       const result: ApiResponse<ScheduledListing[]> = await response.json();
       
       if (result.success && result.data) {
@@ -32,7 +34,7 @@ export function useScheduledListings() {
     notes?: string
   ) => {
     try {
-      const response = await fetch('http://localhost:3001/api/schedule/listings', {
+      const response = await fetch(`${API_BASE_URL}/api/schedule/listings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -61,7 +63,7 @@ export function useScheduledListings() {
 
   const removeListing = async (symbol: string, listingTime: string) => {
     try {
-      const response = await fetch('http://localhost:3001/api/schedule/listings', {
+      const response = await fetch(`${API_BASE_URL}/api/schedule/listings`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -113,7 +115,7 @@ export function useUpcomingListings() {
   const fetchUpcoming = async () => {
     try {
       setError(null);
-      const response = await fetch('http://localhost:3001/api/schedule/upcoming');
+      const response = await fetch(`${API_BASE_URL}/api/schedule/upcoming`);
       const result: ApiResponse<ScheduledListing[]> = await response.json();
       
       if (result.success && result.data) {
